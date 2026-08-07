@@ -117,10 +117,8 @@ function isTextFile(name) { const e=name.split('.').pop().toLowerCase(); return 
 function isImageFile(name) { const e=name.split('.').pop().toLowerCase(); return /^(png|jpg|jpeg|gif|svg|ico|webp|bmp)$/.test(e); }
 function detectLang(name) { const e=name.split('.').pop().toLowerCase(); return EXT_LANG[e]||null; }
 
-// ── Tokenizer ──
-
 function formatSize(bytes) {
-  if (bytes === 0) return '—';
+  if (bytes === 0) return '\u2014';
   const units = ['B', 'KB', 'MB', 'GB'];
   let i = 0;
   let size = bytes;
@@ -240,7 +238,7 @@ function renderEntry(entry, filter, idx) {
 
   const arrow = document.createElement('span');
   arrow.className = 'arrow';
-  arrow.textContent = entry.is_dir && (hasVisibleChildren || lazy) ? '▶' : '';
+  arrow.textContent = entry.is_dir && (hasVisibleChildren || lazy) ? '\u25b6' : '';
 
   const icon = document.createElement('span');
   icon.className = 'icon';
@@ -406,16 +404,12 @@ function selectEntry(div) {
 }
 
 // ── Code Editor (Ace) ──
-const appEl = document.querySelector('.app');
-const mainEl = document.querySelector('.main');
 const editorPane = document.querySelector('.editor-pane');
 const editorFilename = document.getElementById('editorFilename');
 const editorLang = document.getElementById('editorLang');
 const editorDot = document.getElementById('editorDot');
 const editorClose = document.getElementById('editorClose');
 const savedMsg = document.getElementById('savedMsg');
-const imageViewer = document.getElementById('imageViewer');
-const imagePreview = document.getElementById('imagePreview');
 let editorPath = null;
 let editorModified = false;
 
@@ -480,9 +474,7 @@ function openFile(name, path) {
   editorDot.classList.remove('dirty');
   editorModified = false;
 
-  appEl.classList.add('editor-open');
-  mainEl.classList.add('split');
-  editorPane.classList.remove('show-image');
+  editorPane.classList.add('has-file');
 
   if (!aceEditor) initAce();
   aceEditor.session.setMode('ace/mode/' + getAceMode(lang));
@@ -506,20 +498,6 @@ function openFile(name, path) {
     });
 }
 
-function openImage(name, path) {
-  editorPath = path;
-  editorFilename.textContent = name;
-  editorLang.textContent = 'IMG';
-  editorLang.style.display = '';
-  editorDot.classList.remove('dirty');
-  editorModified = false;
-
-  appEl.classList.add('editor-open');
-  mainEl.classList.add('split');
-  editorPane.classList.add('show-image');
-  imagePreview.src = '/api/media?path=' + encodeURIComponent(path);
-}
-
 function closeEditor() {
   if (editorModified && !confirm('You have unsaved changes. Close anyway?')) return;
   editorPath = null;
@@ -531,10 +509,7 @@ function closeEditor() {
   }
   editorFilename.textContent = '';
   editorLang.textContent = '';
-  imagePreview.src = '';
-  editorPane.classList.remove('show-image');
-  appEl.classList.remove('editor-open');
-  mainEl.classList.remove('split');
+  editorPane.classList.remove('has-file');
 }
 
 function saveFile() {
@@ -557,6 +532,29 @@ function saveFile() {
 }
 
 editorClose.addEventListener('click', closeEditor);
+
+// ── Renderer Pane ──
+const rendererPane = document.getElementById('rendererPane');
+const rendererFilename = document.getElementById('rendererFilename');
+const rendererClose = document.getElementById('rendererClose');
+const rendererImage = document.getElementById('rendererImage');
+let rendererPath = null;
+
+function openImage(name, path) {
+  rendererPath = path;
+  rendererFilename.textContent = name;
+  rendererImage.src = '/api/media?path=' + encodeURIComponent(path);
+  rendererPane.classList.add('has-file');
+}
+
+function closeRenderer() {
+  rendererPath = null;
+  rendererFilename.textContent = '';
+  rendererImage.src = '';
+  rendererPane.classList.remove('has-file');
+}
+
+rendererClose.addEventListener('click', closeRenderer);
 
 async function loadDirectory(path) {
   treeEl.innerHTML = '<div class="loader"><div class="ring"></div>SCANNING...</div>';
@@ -669,11 +667,20 @@ document.addEventListener('keydown', (e) => {
       closeEditor();
       return;
     }
+    if (rendererPath) {
+      closeRenderer();
+      return;
+    }
     clearTimeout(searchTimer);
     searchInput.value = '';
     refreshView();
     searchInput.blur();
   }
+});
+
+// ── Resize Ace on window resize ──
+window.addEventListener('resize', () => {
+  if (aceEditor) aceEditor.resize();
 });
 
 loadDirectory('.');

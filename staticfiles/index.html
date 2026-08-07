@@ -15,39 +15,37 @@
 <div class="app">
   <header class="header">
     <h1>MFS</h1>
-    <div class="top-bar">
-      <span class="path-icon">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-      </span>
-      <span class="path-text" id="currentPath">/</span>
-      <span class="divider"></span>
-      <input type="text" id="searchInput" placeholder="Filter..." autocomplete="off">
-      <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="5"/><path d="M12 1v2"/><path d="M12 21v2"/><path d="M4.22 4.22l1.42 1.42"/><path d="M18.36 18.36l1.42 1.42"/><path d="M1 12h2"/><path d="M21 12h2"/><path d="M4.22 19.78l1.42-1.42"/><path d="M18.36 5.64l1.42-1.42"/>
-        </svg>
-      </button>
-    </div>
+    <span class="path-text" id="currentPath">/</span>
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
+      <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="5"/><path d="M12 1v2"/><path d="M12 21v2"/><path d="M4.22 4.22l1.42 1.42"/><path d="M18.36 18.36l1.42 1.42"/><path d="M1 12h2"/><path d="M21 12h2"/><path d="M4.22 19.78l1.42-1.42"/><path d="M18.36 5.64l1.42-1.42"/>
+      </svg>
+    </button>
   </header>
 
-  <div class="main">
-    <div class="tree-container">
-      <div class="tree-header">
-        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-        <span class="title">midnight.sys</span>
-        <span class="tree-stats">
-          <span>DIRS <span class="stat-val" id="statDirs">0</span></span>
-          <span>FILES <span class="stat-val" id="statFiles">0</span></span>
-          <span>SIZE <span class="stat-val" id="statTotal">0</span></span>
-        </span>
+  <div class="explorer">
+    <div class="explorer-header">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="title">midnight.sys</span>
+      <div class="explorer-search">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="searchInput" placeholder="Filter files..." autocomplete="off">
       </div>
-      <div id="tree" class="tree">
-        <div class="loader">
-          <div class="ring"></div>
-          INITIALIZING...
-        </div>
+      <span class="explorer-stats">
+        <span>DIRS <span class="stat-val" id="statDirs">0</span></span>
+        <span>FILES <span class="stat-val" id="statFiles">0</span></span>
+        <span>SIZE <span class="stat-val" id="statTotal">0</span></span>
+      </span>
+    </div>
+    <div id="tree" class="tree">
+      <div class="loader">
+        <div class="ring"></div>
+        INITIALIZING...
       </div>
     </div>
+  </div>
+
+  <div class="workspace">
     <div class="editor-pane">
       <div class="editor-placeholder">SELECT A TEXT FILE TO EDIT</div>
       <div class="editor-header">
@@ -62,11 +60,21 @@
         <div id="editorAce" class="ace-container"></div>
       </div>
       <div class="editor-status">
-        <span>Ctrl+S to save &bull; Tab inserts spaces</span>
+        <span>Ctrl+S to save</span>
         <span class="saved-msg" id="savedMsg">SAVED</span>
       </div>
-      <div class="image-viewer" id="imageViewer">
-        <img id="imagePreview" src="" alt="" />
+    </div>
+    <div class="renderer-pane" id="rendererPane">
+      <div class="renderer-placeholder">PREVIEW</div>
+      <div class="renderer-header">
+        <span class="file-name">
+          <span id="rendererFilename"></span>
+        </span>
+        <span class="btn-close" id="rendererClose" title="Close">&times;</span>
+      </div>
+      <div class="renderer-body">
+        <img id="rendererImage" src="" alt="" />
+        <div class="renderer-empty" id="rendererEmpty">OPEN A FILE TO PREVIEW</div>
       </div>
     </div>
   </div>
