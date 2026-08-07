@@ -97,8 +97,18 @@
         <span class="btn-close" id="rendererClose" title="Close">&times;</span>
         <button class="btn-max" id="rendererMax" title="Toggle fullscreen">&#x26F6;</button>
       </div>
-      <div class="renderer-body">
-        <img id="rendererImage" src="" alt="" />
+      <div class="renderer-body" id="rendererBody">
+        <div class="renderer-zoom-viewport" id="zoomViewport">
+          <div class="renderer-zoom-img" id="zoomImg">
+            <img id="rendererImage" src="" alt="" />
+          </div>
+        </div>
+        <div class="renderer-zoom-controls" id="zoomControls">
+          <button id="zoomOut" title="Zoom out">&minus;</button>
+          <span id="zoomLevel">100%</span>
+          <button id="zoomIn" title="Zoom in">+</button>
+          <button id="zoomReset" title="Reset fit">&#x229E;</button>
+        </div>
         <div class="renderer-empty" id="rendererEmpty">OPEN A FILE TO PREVIEW</div>
       </div>
     </div>

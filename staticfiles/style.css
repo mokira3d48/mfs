@@ -315,16 +315,61 @@ canvas#particles {
 .renderer-header .btn-close:hover { color: var(--danger); background: rgba(255,51,102,0.1); }
 
 .renderer-body {
-  flex: 1; overflow: auto;
+  flex: 1; overflow: hidden;
   position: relative;
-  display: flex; align-items: center; justify-content: center;
 }
 .renderer-body img {
   display: none;
-  max-width: 100%; max-height: 100%;
-  object-fit: contain; padding: 12px;
 }
 .renderer-pane.has-file .renderer-body img { display: block; }
+
+.renderer-zoom-viewport {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  display: flex; align-items: center; justify-content: center;
+}
+.renderer-zoom-viewport.grabbing { cursor: grabbing; }
+
+.renderer-zoom-img {
+  flex-shrink: 0;
+  line-height: 0;
+  transform-origin: center center;
+  will-change: transform;
+}
+.renderer-zoom-img img {
+  display: block;
+  max-width: none; max-height: none;
+  user-select: none; -webkit-user-drag: none;
+}
+
+.renderer-zoom-controls {
+  position: absolute; bottom: 12px; right: 12px;
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: rgba(13, 17, 23, 0.85);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  transition: opacity 0.3s ease;
+  z-index: 5;
+}
+.renderer-zoom-controls button {
+  background: none; border: none; cursor: pointer;
+  color: var(--text); font-size: 1rem;
+  width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  transition: all 0.15s ease;
+  font-family: 'JetBrains Mono', monospace;
+}
+.renderer-zoom-controls button:hover { background: rgba(0,240,255,0.12); color: var(--accent); }
+.renderer-zoom-controls span {
+  font-size: 0.65rem; color: var(--muted);
+  min-width: 36px; text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+}
 .renderer-empty {
   display: flex; align-items: center; justify-content: center;
   height: 100%; color: var(--muted); font-size: 0.76rem;

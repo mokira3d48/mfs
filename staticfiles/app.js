@@ -583,13 +583,183 @@ const rendererPane = document.getElementById('rendererPane');
 const rendererFilename = document.getElementById('rendererFilename');
 const rendererClose = document.getElementById('rendererClose');
 const rendererImage = document.getElementById('rendererImage');
+const zoomViewport = document.getElementById('zoomViewport');
+const zoomImgEl = document.getElementById('zoomImg');
+const zoomControls = document.getElementById('zoomControls');
+const zoomLevelEl = document.getElementById('zoomLevel');
 let rendererPath = null;
+let zoomLevel = 1;
+let fitZoom = 1;
+let panX = 0, panY = 0;
+let isDragging = false;
+let dragStartX = 0, dragStartY = 0;
+let panStartX = 0, panStartY = 0;
+let hideControlsTimer = null;
+
+function applyZoom() {
+  zoomImgEl.style.transform = 'translate(' + panX + 'px, ' + panY + 'px) scale(' + zoomLevel + ')';
+  zoomLevelEl.textContent = Math.round(zoomLevel * 100) + '%';
+}
+
+function calcFitZoom() {
+  if (!rendererImage.complete || !rendererImage.naturalWidth) return 1;
+  const vpW = zoomViewport.clientWidth;
+  const vpH = zoomViewport.clientHeight;
+  if (vpW === 0 || vpH === 0) return 1;
+  const imgW = rendererImage.naturalWidth;
+  const imgH = rendererImage.naturalHeight;
+  if (imgW === 0 || imgH === 0) return 1;
+  return Math.min(vpW / imgW, vpH / imgH, 1);
+}
+
+function fitImage() {
+  fitZoom = calcFitZoom();
+  zoomLevel = fitZoom;
+  panX = 0; panY = 0;
+  applyZoom();
+}
+
+function resetZoom() {
+  fitImage();
+}
+
+// cx, cy = position du curseur RELATIVE AU CENTRE du viewport
+function zoomAt(delta, cx, cy) {
+  var prev = zoomLevel;
+  zoomLevel = Math.max(0.1, Math.min(10, zoomLevel * (delta > 0 ? 1.15 : 1 / 1.15)));
+  var ratio = zoomLevel / prev;
+  panX = cx - ratio * (cx - panX);
+  panY = cy - ratio * (cy - panY);
+  applyZoom();
+}
+
+function cursorRelCenter(e) {
+  var rect = zoomViewport.getBoundingClientRect();
+  return {
+    x: e.clientX - rect.left - zoomViewport.clientWidth / 2,
+    y: e.clientY - rect.top - zoomViewport.clientHeight / 2
+  };
+}
+
+function showControls() {
+  zoomControls.style.opacity = '1';
+  clearTimeout(hideControlsTimer);
+  hideControlsTimer = setTimeout(function () { zoomControls.style.opacity = '0'; }, 2000);
+}
+
+zoomViewport.addEventListener('wheel', function (e) {
+  if (!rendererPath) return;
+  e.preventDefault();
+  var c = cursorRelCenter(e);
+  zoomAt(e.deltaY < 0 ? 1 : -1, c.x, c.y);
+  showControls();
+}, { passive: false });
+
+zoomViewport.addEventListener('mousedown', function (e) {
+  if (!rendererPath) return;
+  isDragging = true;
+  dragStartX = e.clientX; dragStartY = e.clientY;
+  panStartX = panX; panStartY = panY;
+  zoomViewport.classList.add('grabbing');
+  e.preventDefault();
+});
+
+window.addEventListener('mousemove', function (e) {
+  if (!isDragging) return;
+  panX = panStartX + (e.clientX - dragStartX);
+  panY = panStartY + (e.clientY - dragStartY);
+  applyZoom();
+});
+
+window.addEventListener('mouseup', function () {
+  if (!isDragging) return;
+  isDragging = false;
+  zoomViewport.classList.remove('grabbing');
+});
+
+zoomViewport.addEventListener('dblclick', function (e) {
+  if (!rendererPath) return;
+  var c = cursorRelCenter(e);
+  if (Math.abs(zoomLevel - fitZoom) < 0.01) {
+    var prev = zoomLevel;
+    zoomLevel = 1;
+    var ratio = zoomLevel / prev;
+    panX = c.x - ratio * (c.x - panX);
+    panY = c.y - ratio * (c.y - panY);
+  } else {
+    fitImage();
+  }
+  applyZoom();
+  showControls();
+});
+
+// ── touch pan / pinch ──
+var touches0 = null;
+zoomViewport.addEventListener('touchstart', function (e) {
+  if (e.touches.length === 1) {
+    isDragging = true;
+    dragStartX = e.touches[0].clientX; dragStartY = e.touches[0].clientY;
+    panStartX = panX; panStartY = panY;
+  } else if (e.touches.length === 2) {
+    isDragging = false;
+    var rect = zoomViewport.getBoundingClientRect();
+    touches0 = {
+      a: { x: e.touches[0].clientX - rect.left - zoomViewport.clientWidth / 2, y: e.touches[0].clientY - rect.top - zoomViewport.clientHeight / 2 },
+      b: { x: e.touches[1].clientX - rect.left - zoomViewport.clientWidth / 2, y: e.touches[1].clientY - rect.top - zoomViewport.clientHeight / 2 },
+      zoom: zoomLevel
+    };
+  }
+}, { passive: false });
+
+zoomViewport.addEventListener('touchmove', function (e) {
+  if (e.touches.length === 1 && isDragging) {
+    panX = panStartX + (e.touches[0].clientX - dragStartX);
+    panY = panStartY + (e.touches[0].clientY - dragStartY);
+    applyZoom();
+  } else if (e.touches.length === 2 && touches0) {
+    var rect = zoomViewport.getBoundingClientRect();
+    var a = { x: e.touches[0].clientX - rect.left - zoomViewport.clientWidth / 2, y: e.touches[0].clientY - rect.top - zoomViewport.clientHeight / 2 };
+    var b = { x: e.touches[1].clientX - rect.left - zoomViewport.clientWidth / 2, y: e.touches[1].clientY - rect.top - zoomViewport.clientHeight / 2 };
+    var d0 = Math.hypot(touches0.a.x - touches0.b.x, touches0.a.y - touches0.b.y);
+    var d1 = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d0 > 0) {
+      zoomLevel = Math.max(0.1, Math.min(10, touches0.zoom * (d1 / d0)));
+      var cx = (a.x + b.x) / 2;
+      var cy = (a.y + b.y) / 2;
+      var ratio = zoomLevel / touches0.zoom;
+      panX = cx - ratio * (cx - panX);
+      panY = cy - ratio * (cy - panY);
+      applyZoom();
+    }
+  }
+  showControls();
+}, { passive: false });
+
+zoomViewport.addEventListener('touchend', function () {
+  isDragging = false;
+  touches0 = null;
+});
+
+// ── responsiveness ──
+var resizeObs = new ResizeObserver(function () {
+  if (rendererPath) {
+    fitZoom = calcFitZoom();
+    applyZoom();
+  }
+});
+resizeObs.observe(zoomViewport);
+
+rendererImage.addEventListener('load', function () {
+  if (rendererPath) fitImage();
+});
 
 function openImage(name, path) {
   rendererPath = path;
   rendererFilename.textContent = name;
   rendererImage.src = '/api/media?path=' + encodeURIComponent(path);
   rendererPane.classList.add('has-file');
+  zoomLevel = 1; panX = 0; panY = 0; fitZoom = 1;
+  applyZoom();
 }
 
 function closeRenderer() {
@@ -597,9 +767,27 @@ function closeRenderer() {
   rendererFilename.textContent = '';
   rendererImage.src = '';
   rendererPane.classList.remove('has-file');
+  zoomLevel = 1; panX = 0; panY = 0; fitZoom = 1;
+  applyZoom();
 }
 
 rendererClose.addEventListener('click', closeRenderer);
+
+document.getElementById('zoomIn').addEventListener('click', function () {
+  if (!rendererPath) return;
+  zoomAt(1, 0, 0);
+  showControls();
+});
+document.getElementById('zoomOut').addEventListener('click', function () {
+  if (!rendererPath) return;
+  zoomAt(-1, 0, 0);
+  showControls();
+});
+document.getElementById('zoomReset').addEventListener('click', function () {
+  if (!rendererPath) return;
+  resetZoom();
+  showControls();
+});
 
 async function loadDirectory(path) {
   treeEl.innerHTML = '<div class="loader"><div class="ring"></div>SCANNING...</div>';
