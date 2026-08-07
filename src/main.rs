@@ -270,9 +270,9 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
 
   /* ── Header ── */
   .header {
-    text-align: center; padding: 40px 0 30px;
+    text-align: center; padding: 30px 0 16px;
     border-bottom: 1px solid var(--border);
-    margin-bottom: 24px;
+    margin-bottom: 18px;
   }
   .header h1 {
     font-family: 'Orbitron', sans-serif;
@@ -289,76 +289,59 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
     0%, 100% { filter: brightness(1); }
     50% { filter: brightness(1.3); }
   }
-  .header .subtitle {
-    color: var(--muted);
-    font-size: 0.8rem; letter-spacing: 0.2em;
-    margin-top: 8px;
-  }
-  .header .path-bar {
-    display: inline-flex; align-items: center; gap: 8px;
-    margin-top: 16px; padding: 8px 20px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--panel);
-    font-size: 0.8rem; color: var(--accent3);
-    box-shadow: 0 0 10px rgba(57,255,20,0.08);
-  }
-  .path-bar .icon { display: inline-flex; align-items: center; }
-  .path-bar .icon svg.icon-svg { width: 16px; height: 16px; }
-
-  /* ── Stats ── */
-  .stats {
-    display: flex; gap: 16px; justify-content: center;
-    margin-bottom: 24px; flex-wrap: wrap;
-  }
-  .stat {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 20px;
-    text-align: center;
-    min-width: 100px;
-    transition: all 0.3s ease;
-  }
-  .stat:hover {
-    border-color: var(--accent);
-    box-shadow: var(--glow);
-  }
-  .stat .value {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 1.6rem; font-weight: 700;
-    color: var(--accent);
-  }
-  .stat .label {
-    font-size: 0.65rem; color: var(--muted);
-    text-transform: uppercase; letter-spacing: 0.1em;
-    margin-top: 4px;
-  }
-
-  /* ── Search ── */
-  .search-bar {
-    display: flex; justify-content: center; margin-bottom: 24px;
-  }
-  .search-bar input {
-    width: 100%; max-width: 500px;
-    padding: 12px 20px;
-    background: var(--panel);
+  /* ── Top Bar (path + search) ── */
+  .top-bar {
+    display: flex; align-items: center; gap: 10px;
+    max-width: 620px; margin: 16px auto 0;
+    padding: 9px 18px;
     border: 1px solid var(--border);
     border-radius: 25px;
-    color: var(--text);
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.85rem;
-    outline: none;
-    transition: all 0.3s ease;
+    background: var(--panel);
+    box-shadow: 0 0 12px rgba(0,240,255,0.05);
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
   }
-  .search-bar input:focus {
+  .top-bar:focus-within {
     border-color: var(--accent);
     box-shadow: var(--glow);
   }
-  .search-bar input::placeholder {
-    color: var(--muted);
-    opacity: 0.6;
+  .top-bar .path-icon {
+    display: inline-flex; align-items: center; flex-shrink: 0;
+    color: var(--accent3);
   }
+  .top-bar .path-icon svg.icon-svg { width: 18px; height: 18px; }
+  .top-bar .path-text {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem; color: var(--accent3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex-shrink: 0; max-width: 280px;
+  }
+  .top-bar .divider {
+    width: 1px; height: 20px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+  .top-bar input {
+    flex: 1; border: none; outline: none;
+    background: transparent;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    min-width: 0;
+    padding: 2px 0;
+  }
+  .top-bar input::placeholder {
+    color: var(--muted); opacity: 0.5;
+  }
+
+  /* ── Tree-header stats ── */
+  .tree-stats {
+    display: flex; gap: 16px; margin-left: auto;
+    font-size: 0.68rem; color: var(--muted);
+  }
+  .tree-stats span { white-space: nowrap; }
+  .tree-stats .stat-val { color: var(--accent); font-weight: 500; }
+
+
 
   /* ── File Tree ── */
   .tree-container {
@@ -503,9 +486,9 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
   /* ── Responsive ── */
   @media (max-width: 640px) {
     .header h1 { font-size: 1.5rem; }
-    .stats { gap: 8px; }
-    .stat { padding: 10px 14px; min-width: 70px; }
-    .stat .value { font-size: 1.2rem; }
+    .top-bar { max-width: 100%; margin: 14px 8px 0; }
+    .top-bar .path-text { max-width: 140px; font-size: 0.7rem; }
+    .tree-stats { gap: 8px; font-size: 0.6rem; }
   }
 </style>
 </head>
@@ -518,38 +501,25 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
 <div class="app">
   <header class="header">
     <h1>MFS</h1>
-    <div class="subtitle">MIDNIGHT FILE SYSTEM v1.0</div>
-    <div class="path-bar">
-      <span class="icon">
+    <div class="top-bar">
+      <span class="path-icon">
         <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
       </span>
-      <span id="currentPath">/</span>
+      <span class="path-text" id="currentPath">/</span>
+      <span class="divider"></span>
+      <input type="text" id="searchInput" placeholder="Filter..." autocomplete="off">
     </div>
   </header>
-
-  <div class="stats">
-    <div class="stat">
-      <div class="value" id="statDirs">0</div>
-      <div class="label">Directories</div>
-    </div>
-    <div class="stat">
-      <div class="value" id="statFiles">0</div>
-      <div class="label">Files</div>
-    </div>
-    <div class="stat">
-      <div class="value" id="statTotal">0</div>
-      <div class="label">Total Size</div>
-    </div>
-  </div>
-
-  <div class="search-bar">
-    <input type="text" id="searchInput" placeholder="Filter files..." autocomplete="off">
-  </div>
 
   <div class="tree-container">
     <div class="tree-header">
       <span class="dot"></span><span class="dot"></span><span class="dot"></span>
       <span class="title">midnight.sys</span>
+      <span class="tree-stats">
+        <span>DIRS <span class="stat-val" id="statDirs">0</span></span>
+        <span>FILES <span class="stat-val" id="statFiles">0</span></span>
+        <span>SIZE <span class="stat-val" id="statTotal">0</span></span>
+      </span>
     </div>
     <div id="tree" class="tree">
       <div class="loader">
