@@ -63,6 +63,7 @@ const statTotal = document.getElementById('statTotal');
 let fileTreeData = [];
 let currentPath = '.';
 let selectedEntry = null;
+let aceEditor = null;
 
 // ── Theme Toggle ──
 const themeToggle = document.getElementById('themeToggle');
@@ -74,6 +75,9 @@ function setTheme(theme) {
   htmlEl.setAttribute('data-theme', theme);
   themeToggle.innerHTML = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${theme === 'dark' ? sunSvg : moonSvg}</svg>`;
   localStorage.setItem('mfs-theme', theme);
+  if (aceEditor) {
+    aceEditor.setTheme(theme === 'dark' ? 'ace/theme/monokai' : 'ace/theme/chrome');
+  }
 }
 
 const saved = localStorage.getItem('mfs-theme') || 'dark';
@@ -414,7 +418,6 @@ const imageViewer = document.getElementById('imageViewer');
 const imagePreview = document.getElementById('imagePreview');
 let editorPath = null;
 let editorModified = false;
-let aceEditor = null;
 
 const ACE_MODES = {
   rust: 'rust', python: 'python', javascript: 'javascript',
@@ -426,7 +429,7 @@ const ACE_MODES = {
   perl: 'perl', r: 'r', scala: 'scala', kotlin: 'kotlin',
   swift: 'swift', dart: 'dart', csharp: 'csharp',
   clojure: 'clojure', elixir: 'elixir',
-  protobuf: 'protobuf', cmake: 'cmake',
+  protobuf: 'protobuf',
   makefile: 'makefile', dockerfile: 'dockerfile',
 };
 
@@ -435,9 +438,10 @@ function getAceMode(lang) {
 }
 
 function initAce() {
-  ace.config.set('basePath', 'https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.0/');
+  ace.config.set('basePath', '/ace/');
   aceEditor = ace.edit('editorAce');
-  aceEditor.setTheme('ace/theme/monokai');
+  const currentTheme = htmlEl.getAttribute('data-theme') || 'dark';
+  aceEditor.setTheme(currentTheme === 'dark' ? 'ace/theme/monokai' : 'ace/theme/chrome');
   aceEditor.setOptions({
     fontSize: '0.82rem',
     fontFamily: "'JetBrains Mono', monospace",
@@ -481,8 +485,11 @@ function openFile(name, path) {
   editorPane.classList.remove('show-image');
 
   if (!aceEditor) initAce();
-  aceEditor.setValue('', -1);
   aceEditor.session.setMode('ace/mode/' + getAceMode(lang));
+  aceEditor.setValue('');
+  aceEditor.session.getUndoManager().reset();
+  editorModified = false;
+  editorDot.classList.remove('dirty');
   aceEditor.resize();
 
   fetch('/api/file?path=' + encodeURIComponent(path))
@@ -490,7 +497,9 @@ function openFile(name, path) {
     .then(data => {
       aceEditor.session.setValue(data.content);
       aceEditor.session.getUndoManager().reset();
-      aceEditor.resize();
+      editorModified = false;
+      editorDot.classList.remove('dirty');
+      aceEditor.resize(true);
     })
     .catch(() => {
       aceEditor.session.setValue('// Failed to load file');

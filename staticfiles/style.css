@@ -286,10 +286,11 @@
   .editor-header .btn-close:hover { color: var(--danger); background: rgba(255,51,102,0.1); }
 
   .editor-body {
-    position: relative; flex: 1; overflow: hidden; min-height: 300px;
+    display: flex; flex-direction: column;
+    flex: 1; overflow: hidden; min-height: 300px;
   }
   .editor-body .ace-container {
-    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    flex: 1; min-height: 0;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.82rem;
   }
@@ -325,24 +326,38 @@
     background: rgba(0, 0, 0, 0.3) !important;
     color: var(--muted) !important;
   }
-  [data-theme="light"] .ace-monokai .ace_gutter {
-    background: rgba(0, 0, 0, 0.04) !important;
-  }
   .ace-monokai .ace_gutter-active-line {
     background: rgba(0, 240, 255, 0.06) !important;
   }
   .ace-monokai .ace_marker-layer .ace_active-line {
     background: rgba(0, 240, 255, 0.04) !important;
   }
+  .ace-monokai .ace_print-margin { background: var(--border) !important; }
+  .ace-monokai .ace_marker-layer .ace_selection {
+    background: rgba(0, 240, 255, 0.2) !important;
+  }
+
+  .ace-chrome { background: var(--panel) !important; }
+  .ace-chrome .ace_gutter {
+    background: rgba(0, 0, 0, 0.04) !important;
+    color: var(--muted) !important;
+  }
+  .ace-chrome .ace_gutter-active-line {
+    background: rgba(14, 165, 233, 0.08) !important;
+  }
+  .ace-chrome .ace_marker-layer .ace_active-line {
+    background: rgba(14, 165, 233, 0.05) !important;
+  }
+  .ace-chrome .ace_print-margin { background: var(--border) !important; }
+  .ace-chrome .ace_marker-layer .ace_selection {
+    background: rgba(14, 165, 233, 0.2) !important;
+  }
+
   .ace_cursor {
     border: none !important;
     background: var(--accent) !important;
     width: 0.6em !important;
     opacity: 0.85;
-  }
-  .ace-monokai .ace_print-margin { background: var(--border) !important; }
-  .ace-monokai .ace_marker-layer .ace_selection {
-    background: rgba(0, 240, 255, 0.2) !important;
   }
 
   /* ── Tree items ── */
