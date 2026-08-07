@@ -3,17 +3,20 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg: #0a0a0f;
-  --panel: #0d1117;
-  --border: #1a2332;
+  --bg: #11141a;
+  --panel: #171c25;
+  --border: #242f40;
   --text: #c9d1d9;
-  --muted: #5c6e8a;
+  --muted: #6b7f9b;
   --accent: #00f0ff;
   --accent2: #bd34fe;
   --accent3: #39ff14;
   --danger: #ff3366;
   --glow: 0 0 12px rgba(0, 240, 255, 0.3);
   --glow-strong: 0 0 24px rgba(0, 240, 255, 0.5);
+  --overlay: rgba(23, 28, 37, 0.88);
+  --shadow-strong: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --hover: rgba(0, 240, 255, 0.12);
 }
 
 [data-theme="light"] {
@@ -28,6 +31,9 @@
   --danger: #ef4444;
   --glow: 0 0 12px rgba(14, 165, 233, 0.15);
   --glow-strong: 0 0 24px rgba(14, 165, 233, 0.25);
+  --overlay: rgba(255, 255, 255, 0.88);
+  --shadow-strong: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --hover: rgba(14, 165, 233, 0.12);
 }
 
 [data-theme="light"] .grid-bg {
@@ -177,7 +183,7 @@ canvas#particles {
   padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: rgba(0,0,0,0.15);
+  background: var(--hover);
   transition: border-color 0.3s ease;
 }
 .explorer-search:focus-within {
@@ -349,9 +355,9 @@ canvas#particles {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: rgba(13, 17, 23, 0.85);
+  background: var(--overlay);
   backdrop-filter: blur(8px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-strong);
   transition: opacity 0.3s ease;
   z-index: 5;
 }
@@ -364,7 +370,7 @@ canvas#particles {
   transition: all 0.15s ease;
   font-family: 'JetBrains Mono', monospace;
 }
-.renderer-zoom-controls button:hover { background: rgba(0,240,255,0.12); color: var(--accent); }
+.renderer-zoom-controls button:hover { background: var(--hover); color: var(--accent); }
 .renderer-zoom-controls span {
   font-size: 0.65rem; color: var(--muted);
   min-width: 36px; text-align: center;
