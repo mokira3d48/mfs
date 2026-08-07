@@ -113,252 +113,7 @@ function isTextFile(name) { const e=name.split('.').pop().toLowerCase(); return 
 function isImageFile(name) { const e=name.split('.').pop().toLowerCase(); return /^(png|jpg|jpeg|gif|svg|ico|webp|bmp)$/.test(e); }
 function detectLang(name) { const e=name.split('.').pop().toLowerCase(); return EXT_LANG[e]||null; }
 
-// ── Language Definitions ──
-const LANGS = {
-  rust:{k:['fn','let','mut','impl','struct','enum','pub','use','mod','match','if','else','loop','while','for','return','self','async','await','const','static','ref','move','where','type','trait','dyn','super','crate','in','as','break','continue','true','false','unsafe','extern','macro_rules','Some','None','Ok','Err'],b:['String','Vec','Option','Result','i32','u32','i64','u64','f64','bool','usize','HashMap'],lc:'//',bc:['/*','*/']},
-  python:{k:['def','class','import','from','if','elif','else','for','while','return','yield','try','except','raise','with','as','pass','break','continue','and','or','not','in','is','True','False','None','async','await','lambda','global','nonlocal','del'],b:['print','len','range','int','str','list','dict','set','tuple','bool','float','self','cls','open','enumerate','zip','map','filter','sorted'],lc:'#',ts:true},
-  javascript:{k:['const','let','var','function','class','import','export','default','return','if','else','for','while','do','switch','case','break','continue','new','this','async','await','try','catch','throw','typeof','instanceof','true','false','null','undefined','from','of','extends','yield','static','get','set'],b:['console','document','window','Array','Object','String','Number','Promise','Math','JSON','Map','Set','Date','Error','parseInt','parseFloat'],lc:'//',bc:['/*','*/'],ts:true},
-  typescript:{k:['const','let','var','function','class','import','export','default','return','if','else','for','while','do','switch','case','break','continue','new','this','async','await','try','catch','throw','typeof','instanceof','true','false','null','undefined','from','of','extends','yield','static','get','set','type','interface','enum','implements','abstract','readonly','as','is','keyof','infer','never','any','unknown','void','string','number','boolean','object'],b:['console','Promise','Array','Object','String','Number','Map','Set','Date','Error'],lc:'//',bc:['/*','*/'],ts:true},
-  go:{k:['func','var','const','type','struct','interface','map','chan','package','import','if','else','for','range','switch','case','select','return','defer','go','break','continue','fallthrough','true','false','nil'],b:['string','int','int64','float64','bool','byte','error','make','new','append','len','cap','copy','close','delete','panic','recover','iota'],lc:'//',bc:['/*','*/']},
-  c:{k:['int','char','float','double','void','struct','enum','union','typedef','sizeof','return','if','else','for','while','do','switch','case','break','continue','static','const','extern','volatile','unsigned','signed','auto','register','goto','true','false','NULL','include','define','ifdef','ifndef','endif','pragma'],b:['printf','scanf','malloc','free','FILE','fopen','fclose','stdin','stdout','stderr'],lc:'//',bc:['/*','*/']},
-  cpp:{k:['int','char','float','double','void','struct','enum','union','class','typedef','sizeof','return','if','else','for','while','do','switch','case','break','continue','static','const','extern','volatile','unsigned','signed','auto','register','goto','true','false','NULL','nullptr','public','private','protected','virtual','override','new','delete','this','template','typename','namespace','using','include','define','operator','try','catch','throw','noexcept','constexpr','explicit','friend','inline','mutable','const_cast','static_cast','dynamic_cast','reinterpret_cast'],b:['std','cout','cin','endl','vector','string','map','set','shared_ptr','unique_ptr','make_shared','make_unique'],lc:'//',bc:['/*','*/']},
-  java:{k:['class','interface','extends','implements','public','private','protected','static','final','abstract','void','int','long','double','boolean','char','byte','short','return','if','else','for','while','do','switch','case','break','continue','new','this','super','try','catch','throw','throws','import','package','true','false','null','enum','synchronized','volatile','transient','instanceof'],b:['String','System','Integer','Long','Double','Boolean','Object','List','Map','Set','ArrayList','HashMap','Override'],lc:'//',bc:['/*','*/']},
-  html:{k:[],b:[],bc:['<!--','-->'],mu:true},
-  css:{k:[],b:[],bc:['/*','*/'],cm:true},
-  json:{k:['true','false','null'],b:[],lc:null,bc:null},
-  yaml:{k:['true','false','null'],b:[],lc:'#',bc:null},
-  toml:{k:['true','false'],b:[],lc:'#',bc:null},
-  markdown:{k:[],b:[],lc:null,bc:null,md:true},
-  shell:{k:['if','then','else','elif','fi','for','while','do','done','case','esac','function','return','exit','local','export','readonly','shift','trap','source','echo','set','unset','alias','eval','exec','cd','mkdir','rm','cp','mv','ls','cat','grep'],b:[],lc:'#',bc:null},
-  sql:{k:['SELECT','FROM','WHERE','INSERT','UPDATE','DELETE','CREATE','DROP','ALTER','TABLE','INDEX','INTO','VALUES','SET','JOIN','ON','GROUP','BY','ORDER','HAVING','LIMIT','AS','AND','OR','NOT','NULL','IS','IN','EXISTS','UNION','ALL','DISTINCT','COUNT','SUM','AVG','MAX','MIN','BETWEEN','LIKE','ASC','DESC','INNER','LEFT','RIGHT','OUTER','PRIMARY','KEY','FOREIGN','REFERENCES','CASCADE','IF','ELSE','BEGIN','END','COMMIT','ROLLBACK'],b:[],lc:'--',bc:['/*','*/']},
-  xml:{k:[],b:[],bc:['<!--','-->'],mu:true},
-  lua:{k:['function','local','if','then','else','elseif','end','for','while','do','repeat','until','return','break','nil','true','false','and','or','not','in','goto'],b:['print','pairs','ipairs','next','tonumber','tostring','type','assert','error','pcall','xpcall','setmetatable','getmetatable','self','table','string','math','io','os'],lc:'--',bc:['--[[',']]']},
-  ruby:{k:['def','class','module','if','else','elsif','end','do','while','for','return','yield','self','true','false','nil','require','include','extend','attr_accessor','attr_reader','attr_writer','begin','rescue','ensure','raise','alias','undef','case','when','unless','until','break','next','redo','retry','super','defined?','BEGIN','END'],b:['puts','print','gets','to_s','to_i','to_f','to_a','to_h','new','initialize','each','map','select','reject','reduce','find','sort'],lc:'#',bc:['=begin','=end']},
-  php:{k:['function','class','public','private','protected','static','return','if','else','foreach','while','for','switch','case','break','continue','new','this','echo','null','true','false','try','catch','throw','namespace','use','const','extends','implements','abstract','interface','trait','final','clone','instanceof','global','array','die','exit','include','require','include_once','require_once','yield','match','enum','readonly'],b:['strlen','count','isset','empty','explode','implode','json_encode','json_decode','var_dump','print_r','sprintf','file_get_contents','file_put_contents'],lc:'//',bc:['/*','*/'],hc:true},
-  csharp:{k:['class','struct','interface','enum','public','private','protected','internal','static','readonly','const','virtual','override','abstract','sealed','async','await','return','if','else','for','foreach','while','do','switch','case','break','continue','new','this','base','using','namespace','var','int','string','bool','double','float','decimal','long','char','byte','short','void','null','true','false','try','catch','throw','finally','yield','lock','typeof','sizeof','is','as','in','out','ref','params'],b:['System','Console','List','Dictionary','Task','Enumerable','StringBuilder','File'],lc:'//',bc:['/*','*/']},
-};
-
 // ── Tokenizer ──
-function highlightCode(code, lang) {
-  if (!lang) return escapeHtml(code);
-  const def = LANGS[lang];
-  if (!def) return escapeHtml(code);
-
-  let out = '';
-  const lines = code.split('\n');
-
-  for (let li = 0; li < lines.length; li++) {
-    const line = lines[li];
-    if (li > 0) out += '\n';
-    out += tokenizeLine(line, def);
-  }
-  return out;
-}
-
-function tokenizeLine(line, def) {
-  let i = 0;
-  let out = '';
-
-  function emit(cls, txt) { out += `<span class="hljs-${cls}">${escapeHtml(txt)}</span>`; }
-  function emitRaw(txt) { out += txt; }
-
-  while (i < line.length) {
-    const rest = line.slice(i);
-
-    if (def.lc && rest.startsWith(def.lc)) {
-      emit('comment', rest);
-      i = line.length;
-      continue;
-    }
-    if (def.hc && rest.startsWith('#')) {
-      emit('comment', rest);
-      i = line.length;
-      continue;
-    }
-
-    if (def.bc) {
-      const [open, close] = def.bc;
-      if (rest.startsWith(open)) {
-        let j = i + open.length;
-        const end = line.indexOf(close, j);
-        if (end !== -1) {
-          emit('comment', line.slice(i, end + close.length));
-          i = end + close.length;
-        } else {
-          emit('comment', rest);
-          i = line.length;
-        }
-        continue;
-      }
-    }
-
-    if (def.ts && (rest.startsWith("'''") || rest.startsWith('"""'))) {
-      const q = rest.slice(0, 3);
-      let j = i + 3;
-      let str = q;
-      while (j < line.length && !line.slice(j).startsWith(q)) {
-        str += line[j]; j++;
-      }
-      if (j < line.length) { str += line.slice(j, j + 3); j += 3; }
-      emit('string', str);
-      i = j;
-      continue;
-    }
-
-    if (rest.startsWith('//')) {
-      emit('comment', rest);
-      i = line.length;
-      continue;
-    }
-
-    if (rest[0] === '"' || rest[0] === "'" || (def.ts && rest[0] === '`')) {
-      const q = rest[0];
-      let j = i + 1;
-      while (j < line.length) {
-        if (line[j] === '\\') { j += 2; continue; }
-        if (line[j] === q) { j++; break; }
-        j++;
-      }
-      emit('string', line.slice(i, j));
-      i = j;
-      continue;
-    }
-
-    if ((rest[0] >= '0' && rest[0] <= '9') || (rest[0] === '.' && rest[1] && rest[1] >= '0' && rest[1] <= '9')) {
-      let j = i;
-      if (line[j] === '.') j++;
-      while (j < line.length && ((line[j] >= '0' && line[j] <= '9') || line[j] === '.' || line[j] === '_' || line[j] === 'x' || line[j] === 'X' || (line[j] >= 'a' && line[j] <= 'f') || (line[j] >= 'A' && line[j] <= 'F'))) j++;
-      if (def.ts && j < line.length && line[j] === 'n') {
-        let peek = j + 1;
-        while (peek < line.length && ((line[peek] >= '0' && line[peek] <= '9') || line[peek] === '_')) peek++;
-        j = peek;
-      }
-      const numStr = line.slice(i, j);
-      if (/^0[xX][0-9a-fA-F_]+$/.test(numStr) || /^[0-9][0-9_.]*$/.test(numStr) || /^\.[0-9][0-9_]*$/.test(numStr)) {
-        emit('number', numStr);
-        i = j;
-        continue;
-      }
-    }
-
-    if (def.mu && rest[0] === '<') {
-      let j = i + 1;
-      if (j < line.length && (line[j] === '/' || (line[j] >= 'a' && line[j] <= 'z') || (line[j] >= 'A' && line[j] <= 'Z') || line[j] === '!')) {
-        while (j < line.length && line[j] !== '>' && line[j] !== ' ') {
-          if (line[j] === '"' || line[j] === "'") {
-            const q = line[j]; j++;
-            while (j < line.length && (line[j] !== q || line[j-1] === '\\')) j++;
-            if (j < line.length) j++;
-            continue;
-          }
-          j++;
-        }
-        const tagEnd = j < line.length && line[j] === '>' ? j + 1 : j;
-        emit('punctuation', line.slice(i, tagEnd));
-        i = tagEnd;
-        continue;
-      }
-    }
-
-    if (rest[0] === '>' && def.mu) {
-      emit('punctuation', '>');
-      i++;
-      continue;
-    }
-
-    if (rest[0] === '/' && rest[1] === '>' && def.mu) {
-      emit('punctuation', '/>');
-      i += 2;
-      continue;
-    }
-
-    if ((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z') || rest[0] === '_' || rest[0] === '$') {
-      let j = i + 1;
-      while (j < line.length && ((line[j] >= 'a' && line[j] <= 'z') || (line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9') || line[j] === '_' || line[j] === '$' || line[j] === '?' || line[j] === '!')) j++;
-      const word = line.slice(i, j);
-
-      let k = j;
-      while (k < line.length && (line[k] === ' ' || line[k] === '\t')) k++;
-      const followedByParen = k < line.length && line[k] === '(';
-
-      if (def.k && def.k.includes(word)) {
-        emit('keyword', word);
-      } else if (def.b && def.b.includes(word)) {
-        emit('builtin', word);
-      } else if (followedByParen && word[0] === word[0].toLowerCase()) {
-        emit('function', word);
-      } else if (word[0] >= 'A' && word[0] <= 'Z') {
-        emit('type', word);
-      } else {
-        emitRaw(escapeHtml(word));
-      }
-      i = j;
-      continue;
-    }
-
-    if (def.md && rest[0] === '#') {
-      let j = i;
-      while (j < line.length && line[j] === '#') j++;
-      emit('keyword', line.slice(i, j));
-      i = j;
-      continue;
-    }
-    if (def.md && (rest.startsWith('* ') || rest.startsWith('- ') || rest.startsWith('+ ') || rest.startsWith('> '))) {
-      emit('keyword', rest.slice(0, 1));
-      i += 1;
-      continue;
-    }
-    if (def.md && (rest.startsWith('**') || rest.startsWith('__'))) {
-      emit('keyword', '**');
-      i += 2;
-      continue;
-    }
-    if (def.md && rest.startsWith('`')) {
-      let j = i + 1;
-      while (j < line.length && line[j] !== '`') j++;
-      if (j < line.length) j++;
-      emit('string', line.slice(i, j));
-      i = j;
-      continue;
-    }
-    if (def.md && rest.startsWith('[')) {
-      let j = i + 1;
-      let depth = 1;
-      let endBracket = -1, endParen = -1;
-      while (j < line.length) {
-        if (line[j] === '[') depth++;
-        else if (line[j] === ']') { depth--; if (depth === 0) { endBracket = j; break; } }
-        j++;
-      }
-      if (endBracket >= 0 && endBracket + 1 < line.length && line[endBracket + 1] === '(') {
-        let p = endBracket + 2;
-        while (p < line.length && line[p] !== ')') p++;
-        endParen = p < line.length ? p : -1;
-      }
-      if (endParen >= 0) {
-        emit('comment', line.slice(i, endParen + 1));
-        i = endParen + 1;
-        continue;
-      }
-    }
-
-    if (def.cm && rest[0] === '{') {
-      emit('punctuation', '{');
-      i++;
-      continue;
-    }
-    if (def.cm && rest[0] === '}') {
-      emit('punctuation', '}');
-      i++;
-      continue;
-    }
-
-    emitRaw(escapeHtml(line[i]));
-    i++;
-  }
-
-  return out;
-}
 
 function formatSize(bytes) {
   if (bytes === 0) return '—';
@@ -646,12 +401,10 @@ function selectEntry(div) {
   selectedEntry = div;
 }
 
-// ── Code Editor ──
+// ── Code Editor (Ace) ──
 const appEl = document.querySelector('.app');
 const mainEl = document.querySelector('.main');
 const editorPane = document.querySelector('.editor-pane');
-const editorTextarea = document.getElementById('editorTextarea');
-const editorHighlight = document.getElementById('editorHighlight');
 const editorFilename = document.getElementById('editorFilename');
 const editorLang = document.getElementById('editorLang');
 const editorDot = document.getElementById('editorDot');
@@ -661,11 +414,57 @@ const imageViewer = document.getElementById('imageViewer');
 const imagePreview = document.getElementById('imagePreview');
 let editorPath = null;
 let editorModified = false;
-let highlightTimer = null;
+let aceEditor = null;
 
-function highlightEditor() {
-  const lang = detectLang(editorFilename.textContent || '');
-  editorHighlight.innerHTML = highlightCode(editorTextarea.value, lang);
+const ACE_MODES = {
+  rust: 'rust', python: 'python', javascript: 'javascript',
+  typescript: 'typescript', c: 'c_cpp', cpp: 'c_cpp',
+  go: 'golang', java: 'java', ruby: 'ruby', php: 'php',
+  lua: 'lua', html: 'html', css: 'css', scss: 'scss',
+  less: 'less', json: 'json', yaml: 'yaml', toml: 'toml',
+  markdown: 'markdown', shell: 'sh', sql: 'sql', xml: 'xml',
+  perl: 'perl', r: 'r', scala: 'scala', kotlin: 'kotlin',
+  swift: 'swift', dart: 'dart', csharp: 'csharp',
+  clojure: 'clojure', elixir: 'elixir',
+  protobuf: 'protobuf', cmake: 'cmake',
+  makefile: 'makefile', dockerfile: 'dockerfile',
+};
+
+function getAceMode(lang) {
+  return ACE_MODES[lang] || 'plain_text';
+}
+
+function initAce() {
+  ace.config.set('basePath', 'https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.0/');
+  aceEditor = ace.edit('editorAce');
+  aceEditor.setTheme('ace/theme/monokai');
+  aceEditor.setOptions({
+    fontSize: '0.82rem',
+    fontFamily: "'JetBrains Mono', monospace",
+    showPrintMargin: false,
+    highlightActiveLine: true,
+    enableBasicAutocompletion: true,
+    enableLiveAutocompletion: false,
+    enableSnippets: true,
+    tabSize: 4,
+    useSoftTabs: true,
+    showLineNumbers: true,
+    showGutter: true,
+    displayIndentGuides: false,
+  });
+  aceEditor.renderer.setScrollMargin(0, 0, 0, 0);
+  aceEditor.session.setUseWrapMode(false);
+
+  aceEditor.commands.addCommand({
+    name: 'saveFile',
+    bindKey: { win: 'Ctrl-S', mac: 'Cmd-S' },
+    exec: function () { saveFile(); },
+  });
+
+  aceEditor.session.on('change', function () {
+    editorModified = true;
+    editorDot.classList.add('dirty');
+  });
 }
 
 function openFile(name, path) {
@@ -679,19 +478,22 @@ function openFile(name, path) {
 
   appEl.classList.add('editor-open');
   mainEl.classList.add('split');
-  editorTextarea.value = '';
+  editorPane.classList.remove('show-image');
 
-  fetch(`/api/file?path=${encodeURIComponent(path)}`)
+  if (!aceEditor) initAce();
+  aceEditor.setValue('', -1);
+  aceEditor.session.setMode('ace/mode/' + getAceMode(lang));
+  aceEditor.resize();
+
+  fetch('/api/file?path=' + encodeURIComponent(path))
     .then(r => r.ok ? r.json() : Promise.reject(r))
     .then(data => {
-      editorTextarea.value = data.content;
-      highlightEditor();
-      editorTextarea.scrollTop = 0;
-      editorHighlight.parentElement.scrollTop = 0;
+      aceEditor.session.setValue(data.content);
+      aceEditor.session.getUndoManager().reset();
+      aceEditor.resize();
     })
     .catch(() => {
-      editorTextarea.value = '// Failed to load file';
-      highlightEditor();
+      aceEditor.session.setValue('// Failed to load file');
     });
 }
 
@@ -714,8 +516,10 @@ function closeEditor() {
   editorPath = null;
   editorModified = false;
   editorDot.classList.remove('dirty');
-  editorTextarea.value = '';
-  editorHighlight.innerHTML = '';
+  if (aceEditor) {
+    aceEditor.session.setValue('');
+    aceEditor.session.getUndoManager().reset();
+  }
   editorFilename.textContent = '';
   editorLang.textContent = '';
   imagePreview.src = '';
@@ -725,11 +529,11 @@ function closeEditor() {
 }
 
 function saveFile() {
-  if (!editorPath) return;
-  fetch(`/api/file?path=${encodeURIComponent(editorPath)}`, {
+  if (!editorPath || !aceEditor) return;
+  fetch('/api/file?path=' + encodeURIComponent(editorPath), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: editorTextarea.value }),
+    body: JSON.stringify({ content: aceEditor.getValue() }),
   })
     .then(r => r.json())
     .then(data => {
@@ -742,32 +546,6 @@ function saveFile() {
     })
     .catch(() => alert('Failed to save file'));
 }
-
-editorTextarea.addEventListener('input', () => {
-  editorModified = true;
-  editorDot.classList.add('dirty');
-  clearTimeout(highlightTimer);
-  highlightTimer = setTimeout(highlightEditor, 100);
-});
-
-editorTextarea.addEventListener('scroll', () => {
-  editorHighlight.parentElement.scrollTop = editorTextarea.scrollTop;
-  editorHighlight.parentElement.scrollLeft = editorTextarea.scrollLeft;
-});
-
-editorTextarea.addEventListener('keydown', (e) => {
-  if (e.key === 'Tab') {
-    e.preventDefault();
-    const start = editorTextarea.selectionStart;
-    editorTextarea.value = editorTextarea.value.slice(0, start) + '    ' + editorTextarea.value.slice(editorTextarea.selectionEnd);
-    editorTextarea.selectionStart = editorTextarea.selectionEnd = start + 4;
-    editorTextarea.dispatchEvent(new Event('input'));
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-    e.preventDefault();
-    saveFile();
-  }
-});
 
 editorClose.addEventListener('click', closeEditor);
 

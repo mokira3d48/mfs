@@ -59,8 +59,7 @@
         <span class="btn-close" id="editorClose" title="Close (Esc)">&times;</span>
       </div>
       <div class="editor-body">
-        <div class="code-highlight"><code id="editorHighlight"></code></div>
-        <textarea id="editorTextarea" spellcheck="false" wrap="off"></textarea>
+        <div id="editorAce" class="ace-container"></div>
       </div>
       <div class="editor-status">
         <span>Ctrl+S to save &bull; Tab inserts spaces</span>
@@ -77,6 +76,7 @@
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.0/ace.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

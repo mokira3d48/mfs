@@ -288,24 +288,10 @@
   .editor-body {
     position: relative; flex: 1; overflow: hidden; min-height: 300px;
   }
-  .editor-body textarea,
-  .editor-body .code-highlight {
+  .editor-body .ace-container {
     position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-    padding: 16px;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.82rem; line-height: 1.6;
-    tab-size: 4; overflow: auto;
-    white-space: pre; word-wrap: normal;
-    border: none; outline: none; resize: none;
-    margin: 0;
-  }
-  .editor-body textarea {
-    color: transparent; caret-color: var(--accent3);
-    background: transparent; z-index: 2;
-  }
-  .editor-body .code-highlight {
-    background: var(--panel); z-index: 1;
-    pointer-events: none; color: var(--text);
+    font-size: 0.82rem;
   }
 
   .editor-status {
@@ -333,18 +319,31 @@
     object-fit: contain; border-radius: 4px;
   }
 
-  /* ── Syntax Highlight Tokens ── */
-  .hljs-comment { color: var(--muted); font-style: italic; }
-  .hljs-keyword { color: var(--accent2); font-weight: 700; }
-  .hljs-string  { color: var(--accent3); }
-  .hljs-number  { color: var(--accent); }
-  .hljs-function { color: var(--accent); font-weight: 500; }
-  .hljs-type    { color: #79c0ff; }
-  .hljs-builtin { color: var(--danger); }
-  .hljs-punctuation { color: var(--text); }
-  .hljs-property { color: var(--accent); }
-  .hljs-tag     { color: var(--danger); }
-  .hljs-attr    { color: var(--accent2); }
+  /* ── Ace Editor Overrides ── */
+  .ace-monokai { background: var(--panel) !important; }
+  .ace-monokai .ace_gutter {
+    background: rgba(0, 0, 0, 0.3) !important;
+    color: var(--muted) !important;
+  }
+  [data-theme="light"] .ace-monokai .ace_gutter {
+    background: rgba(0, 0, 0, 0.04) !important;
+  }
+  .ace-monokai .ace_gutter-active-line {
+    background: rgba(0, 240, 255, 0.06) !important;
+  }
+  .ace-monokai .ace_marker-layer .ace_active-line {
+    background: rgba(0, 240, 255, 0.04) !important;
+  }
+  .ace_cursor {
+    border: none !important;
+    background: var(--accent) !important;
+    width: 0.6em !important;
+    opacity: 0.85;
+  }
+  .ace-monokai .ace_print-margin { background: var(--border) !important; }
+  .ace-monokai .ace_marker-layer .ace_selection {
+    background: rgba(0, 240, 255, 0.2) !important;
+  }
 
   /* ── Tree items ── */
   .tree { padding: 8px 0; flex: 1; overflow-y: auto; }
