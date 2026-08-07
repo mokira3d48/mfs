@@ -223,6 +223,37 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
     --glow-strong: 0 0 24px rgba(0, 240, 255, 0.5);
   }
 
+  [data-theme="light"] {
+    --bg: #f0f2f5;
+    --panel: #ffffff;
+    --border: #d0d5dd;
+    --text: #1a1a2e;
+    --muted: #6b7280;
+    --accent: #0ea5e9;
+    --accent2: #8b5cf6;
+    --accent3: #059669;
+    --danger: #ef4444;
+    --glow: 0 0 12px rgba(14, 165, 233, 0.15);
+    --glow-strong: 0 0 24px rgba(14, 165, 233, 0.25);
+  }
+
+  [data-theme="light"] .grid-bg {
+    background-image:
+      linear-gradient(rgba(0,0,0,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,0,0,0.04) 1px, transparent 1px);
+  }
+  [data-theme="light"] .scanlines { opacity: 0.25; }
+  [data-theme="light"] .entry:hover {
+    background: rgba(0,0,0,0.04);
+    box-shadow: none;
+  }
+  [data-theme="light"] .entry.selected {
+    background: rgba(14, 165, 233, 0.08);
+    border: 1px solid rgba(14, 165, 233, 0.2);
+  }
+  [data-theme="light"] .top-bar { box-shadow: 0 0 12px rgba(0,0,0,0.04); }
+  [data-theme="light"] .tree-container { box-shadow: 0 0 30px rgba(0,0,0,0.04); }
+
   body {
     background: var(--bg);
     color: var(--text);
@@ -332,6 +363,14 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
   .top-bar input::placeholder {
     color: var(--muted); opacity: 0.5;
   }
+  .top-bar .theme-toggle {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); padding: 2px 4px; flex-shrink: 0;
+    display: inline-flex; align-items: center;
+    transition: color 0.2s ease;
+  }
+  .top-bar .theme-toggle:hover { color: var(--accent); }
+  .top-bar .theme-toggle svg.icon-svg { width: 18px; height: 18px; }
 
   /* ── Tree-header stats ── */
   .tree-stats {
@@ -508,6 +547,11 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
       <span class="path-text" id="currentPath">/</span>
       <span class="divider"></span>
       <input type="text" id="searchInput" placeholder="Filter..." autocomplete="off">
+      <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/><path d="M12 1v2"/><path d="M12 21v2"/><path d="M4.22 4.22l1.42 1.42"/><path d="M18.36 18.36l1.42 1.42"/><path d="M1 12h2"/><path d="M21 12h2"/><path d="M4.22 19.78l1.42-1.42"/><path d="M18.36 5.64l1.42-1.42"/>
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -600,6 +644,25 @@ const statTotal = document.getElementById('statTotal');
 let fileTreeData = [];
 let currentPath = '.';
 let selectedEntry = null;
+
+// ── Theme Toggle ──
+const themeToggle = document.getElementById('themeToggle');
+const htmlEl = document.documentElement;
+const sunSvg = '<circle cx="12" cy="12" r="5"/><path d="M12 1v2"/><path d="M12 21v2"/><path d="M4.22 4.22l1.42 1.42"/><path d="M18.36 18.36l1.42 1.42"/><path d="M1 12h2"/><path d="M21 12h2"/><path d="M4.22 19.78l1.42-1.42"/><path d="M18.36 5.64l1.42-1.42"/>';
+const moonSvg = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+
+function setTheme(theme) {
+  htmlEl.setAttribute('data-theme', theme);
+  themeToggle.innerHTML = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${theme === 'dark' ? sunSvg : moonSvg}</svg>`;
+  localStorage.setItem('mfs-theme', theme);
+}
+
+const saved = localStorage.getItem('mfs-theme') || 'dark';
+setTheme(saved);
+
+themeToggle.addEventListener('click', () => {
+  setTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
 
 function formatSize(bytes) {
   if (bytes === 0) return '—';
