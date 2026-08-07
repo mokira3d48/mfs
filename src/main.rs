@@ -1,5 +1,5 @@
 use actix_web::{web, App, HttpResponse, HttpServer, middleware};
-use serde::Serialize;
+use serde::{Serialize, Deserialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -123,6 +123,48 @@ fn resolve_safe_path(query_path: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+#[derive(Deserialize)]
+struct FilePayload {
+    content: String,
+}
+
+async fn api_file_get(query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let path = match resolve_safe_path(path_str) {
+        Ok(p) => p,
+        Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
+    };
+    if !path.is_file() {
+        return HttpResponse::BadRequest().json(serde_json::json!({"error": "Not a file"}));
+    }
+    match fs::read_to_string(&path) {
+        Ok(content) => HttpResponse::Ok().json(serde_json::json!({
+            "path": path.to_string_lossy(),
+            "content": content,
+            "size": content.len(),
+        })),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({"error": e.to_string()})),
+    }
+}
+
+async fn api_file_save(
+    query: web::Query<std::collections::HashMap<String, String>>,
+    body: web::Json<FilePayload>,
+) -> HttpResponse {
+    let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let path = match resolve_safe_path(path_str) {
+        Ok(p) => p,
+        Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
+    };
+    if !path.is_file() {
+        return HttpResponse::BadRequest().json(serde_json::json!({"error": "Not a file"}));
+    }
+    match fs::write(&path, &body.content) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"ok": true})),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({"error": e.to_string()})),
+    }
+}
+
 async fn api_fs(query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let path_str = query.get("path").map(|s| s.as_str()).unwrap_or(".");
     let depth_str = query.get("depth").map(|s| s.as_str()).unwrap_or("8");
@@ -192,6 +234,8 @@ async fn main() -> std::io::Result<()> {
             .route("/", web::get().to(index))
             .route("/api/fs", web::get().to(api_fs))
             .route("/api/search", web::get().to(api_search))
+            .route("/api/file", web::get().to(api_file_get))
+            .route("/api/file", web::post().to(api_file_save))
     })
     .bind((host.as_str(), port))?
     .run()
@@ -297,6 +341,16 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
   .app {
     position: relative; z-index: 1;
     max-width: 1000px; margin: 0 auto; padding: 20px;
+  }
+  .app.editor-open { max-width: 100%; }
+
+  /* ── Main (tree + editor) ── */
+  .main {
+    display: flex; gap: 0;
+  }
+  .main.split .tree-container {
+    flex: 0 0 380px; max-width: 380px; min-width: 320px;
+    border-radius: 12px 0 0 12px; border-right: none;
   }
 
   /* ── Header ── */
@@ -420,6 +474,109 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
     letter-spacing: normal;
   }
 
+  /* ── Editor Pane ── */
+  .editor-pane {
+    display: none; flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0 12px 12px 12px;
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,240,255,0.04);
+  }
+  .main.split .editor-pane {
+    display: flex; flex: 1; min-width: 0;
+    border-radius: 0 12px 12px 0;
+  }
+  .editor-pane .editor-placeholder {
+    display: flex; align-items: center; justify-content: center;
+    flex: 1; color: var(--muted); font-size: 0.82rem;
+    font-family: 'JetBrains Mono', monospace;
+    text-align: center; padding: 40px;
+  }
+  .main.split .editor-placeholder { display: none; }
+
+  .editor-header {
+    display: none;
+  }
+  .main.split .editor-header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .editor-header .file-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.76rem; color: var(--text);
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .editor-header .file-name .lang-badge {
+    font-size: 0.6rem; padding: 2px 8px;
+    border: 1px solid var(--border); border-radius: 10px;
+    color: var(--accent); flex-shrink: 0;
+    text-transform: uppercase;
+  }
+  .editor-header .file-name .mod-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent2); flex-shrink: 0;
+    display: none;
+  }
+  .editor-header .file-name .mod-dot.dirty { display: block; }
+  .editor-header .btn-close {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 1.1rem;
+    padding: 2px 6px; border-radius: 4px;
+    transition: all 0.2s ease;
+    font-family: 'JetBrains Mono', monospace; line-height: 1;
+  }
+  .editor-header .btn-close:hover { color: var(--danger); background: rgba(255,51,102,0.1); }
+
+  .editor-body {
+    position: relative; flex: 1; overflow: hidden; min-height: 300px;
+  }
+  .editor-body textarea,
+  .editor-body .code-highlight {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    padding: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem; line-height: 1.6;
+    tab-size: 4; overflow: auto;
+    white-space: pre; word-wrap: normal;
+    border: none; outline: none; resize: none;
+    margin: 0;
+  }
+  .editor-body textarea {
+    color: transparent; caret-color: var(--accent3);
+    background: transparent; z-index: 2;
+  }
+  .editor-body .code-highlight {
+    background: var(--panel); z-index: 1;
+    pointer-events: none; color: var(--text);
+  }
+
+  .editor-status {
+    display: none;
+    padding: 6px 16px; border-top: 1px solid var(--border);
+    font-size: 0.65rem; color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .main.split .editor-status { display: flex; justify-content: space-between; }
+  .editor-status .saved-msg { color: var(--accent3); opacity: 0; transition: opacity 0.2s; }
+  .editor-status .saved-msg.show { opacity: 1; }
+
+  /* ── Syntax Highlight Tokens ── */
+  .hljs-comment { color: var(--muted); font-style: italic; }
+  .hljs-keyword { color: var(--accent2); font-weight: 700; }
+  .hljs-string  { color: var(--accent3); }
+  .hljs-number  { color: var(--accent); }
+  .hljs-function { color: var(--accent); font-weight: 500; }
+  .hljs-type    { color: #79c0ff; }
+  .hljs-builtin { color: var(--danger); }
+  .hljs-punctuation { color: var(--text); }
+  .hljs-property { color: var(--accent); }
+  .hljs-tag     { color: var(--danger); }
+  .hljs-attr    { color: var(--accent2); }
+
   /* ── Tree items ── */
   .tree { padding: 8px 0; }
   .tree ul { list-style: none; padding-left: 24px; }
@@ -529,6 +686,16 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
     .top-bar .path-text { max-width: 140px; font-size: 0.7rem; }
     .tree-stats { gap: 8px; font-size: 0.6rem; }
   }
+  @media (max-width: 900px) {
+    .main.split { flex-direction: column; }
+    .main.split .tree-container {
+      flex: 0 0 auto; max-width: 100%; min-width: 0;
+      border-radius: 12px 12px 0 0; border-right: 1px solid var(--border); border-bottom: none;
+    }
+    .main.split .editor-pane {
+      flex: 0 0 360px; border-radius: 0 0 12px 12px; border-top: none;
+    }
+  }
 </style>
 </head>
 <body>
@@ -555,20 +722,41 @@ const HTML_PAGE: &str = r##"<!DOCTYPE html>
     </div>
   </header>
 
-  <div class="tree-container">
-    <div class="tree-header">
-      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-      <span class="title">midnight.sys</span>
-      <span class="tree-stats">
-        <span>DIRS <span class="stat-val" id="statDirs">0</span></span>
-        <span>FILES <span class="stat-val" id="statFiles">0</span></span>
-        <span>SIZE <span class="stat-val" id="statTotal">0</span></span>
-      </span>
+  <div class="main">
+    <div class="tree-container">
+      <div class="tree-header">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="title">midnight.sys</span>
+        <span class="tree-stats">
+          <span>DIRS <span class="stat-val" id="statDirs">0</span></span>
+          <span>FILES <span class="stat-val" id="statFiles">0</span></span>
+          <span>SIZE <span class="stat-val" id="statTotal">0</span></span>
+        </span>
+      </div>
+      <div id="tree" class="tree">
+        <div class="loader">
+          <div class="ring"></div>
+          INITIALIZING...
+        </div>
+      </div>
     </div>
-    <div id="tree" class="tree">
-      <div class="loader">
-        <div class="ring"></div>
-        INITIALIZING...
+    <div class="editor-pane">
+      <div class="editor-placeholder">SELECT A TEXT FILE TO EDIT</div>
+      <div class="editor-header">
+        <span class="file-name">
+          <span id="editorFilename"></span>
+          <span class="lang-badge" id="editorLang"></span>
+          <span class="mod-dot" id="editorDot"></span>
+        </span>
+        <span class="btn-close" id="editorClose" title="Close (Esc)">&times;</span>
+      </div>
+      <div class="editor-body">
+        <div class="code-highlight"><code id="editorHighlight"></code></div>
+        <textarea id="editorTextarea" spellcheck="false" wrap="off"></textarea>
+      </div>
+      <div class="editor-status">
+        <span>Ctrl+S to save &bull; Tab inserts spaces</span>
+        <span class="saved-msg" id="savedMsg">SAVED</span>
       </div>
     </div>
   </div>
@@ -663,6 +851,282 @@ setTheme(saved);
 themeToggle.addEventListener('click', () => {
   setTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
 });
+
+// ── Language Map ──
+const EXT_LANG = {
+  rs:'rust',py:'python',js:'javascript',jsx:'javascript',mjs:'javascript',cjs:'javascript',
+  ts:'typescript',tsx:'typescript',c:'c',h:'c',
+  cpp:'cpp',cc:'cpp',cxx:'cpp',hpp:'cpp',hh:'cpp',hxx:'cpp',
+  go:'go',java:'java',rb:'ruby',php:'php',lua:'lua',
+  html:'html',htm:'html',vue:'html',svelte:'html',
+  css:'css',scss:'css',sass:'css',less:'css',
+  json:'json',yaml:'yaml',yml:'yaml',toml:'toml',
+  md:'markdown',markdown:'markdown',sh:'shell',bash:'shell',zsh:'shell',fish:'shell',
+  sql:'sql',xml:'xml',svg:'xml',
+  pl:'perl',r:'r',scala:'scala',kt:'kotlin',swift:'swift',dart:'dart',
+  cs:'csharp',clj:'clojure',ex:'elixir',exs:'elixir',
+  proto:'protobuf',cmake:'cmake',Makefile:'makefile',Dockerfile:'dockerfile',
+  env:'text',ini:'text',cfg:'text',conf:'text',gitignore:'text',
+  txt:'text',log:'text',csv:'text',tsv:'text',rst:'text',
+};
+const BINARY_EXTS = new Set([
+  'png','jpg','jpeg','gif','svg','ico','webp','bmp','tiff','tif','avif',
+  'mp3','wav','ogg','flac','m4a','aac','wma',
+  'mp4','mov','mkv','webm','avi','m4v','wmv',
+  'zip','tar','gz','bz2','xz','rar','7z','zst',
+  'pdf','epub','sqlite','sqlite3','db','dbf',
+  'wasm','o','so','dll','dylib','class','pyc','exe','bin',
+  'ttf','otf','woff','woff2','eot',
+]);
+function isTextFile(name) { const e=name.split('.').pop().toLowerCase(); return !BINARY_EXTS.has(e); }
+function detectLang(name) { const e=name.split('.').pop().toLowerCase(); return EXT_LANG[e]||null; }
+
+// ── Language Definitions ──
+const LANGS = {
+  rust:{k:['fn','let','mut','impl','struct','enum','pub','use','mod','match','if','else','loop','while','for','return','self','async','await','const','static','ref','move','where','type','trait','dyn','super','crate','in','as','break','continue','true','false','unsafe','extern','macro_rules','Some','None','Ok','Err'],b:['String','Vec','Option','Result','i32','u32','i64','u64','f64','bool','usize','HashMap'],lc:'//',bc:['/*','*/']},
+  python:{k:['def','class','import','from','if','elif','else','for','while','return','yield','try','except','raise','with','as','pass','break','continue','and','or','not','in','is','True','False','None','async','await','lambda','global','nonlocal','del'],b:['print','len','range','int','str','list','dict','set','tuple','bool','float','self','cls','open','enumerate','zip','map','filter','sorted'],lc:'#',ts:true},
+  javascript:{k:['const','let','var','function','class','import','export','default','return','if','else','for','while','do','switch','case','break','continue','new','this','async','await','try','catch','throw','typeof','instanceof','true','false','null','undefined','from','of','extends','yield','static','get','set'],b:['console','document','window','Array','Object','String','Number','Promise','Math','JSON','Map','Set','Date','Error','parseInt','parseFloat'],lc:'//',bc:['/*','*/'],ts:true},
+  typescript:{k:['const','let','var','function','class','import','export','default','return','if','else','for','while','do','switch','case','break','continue','new','this','async','await','try','catch','throw','typeof','instanceof','true','false','null','undefined','from','of','extends','yield','static','get','set','type','interface','enum','implements','abstract','readonly','as','is','keyof','infer','never','any','unknown','void','string','number','boolean','object'],b:['console','Promise','Array','Object','String','Number','Map','Set','Date','Error'],lc:'//',bc:['/*','*/'],ts:true},
+  go:{k:['func','var','const','type','struct','interface','map','chan','package','import','if','else','for','range','switch','case','select','return','defer','go','break','continue','fallthrough','true','false','nil'],b:['string','int','int64','float64','bool','byte','error','make','new','append','len','cap','copy','close','delete','panic','recover','iota'],lc:'//',bc:['/*','*/']},
+  c:{k:['int','char','float','double','void','struct','enum','union','typedef','sizeof','return','if','else','for','while','do','switch','case','break','continue','static','const','extern','volatile','unsigned','signed','auto','register','goto','true','false','NULL','include','define','ifdef','ifndef','endif','pragma'],b:['printf','scanf','malloc','free','FILE','fopen','fclose','stdin','stdout','stderr'],lc:'//',bc:['/*','*/']},
+  cpp:{k:['int','char','float','double','void','struct','enum','union','class','typedef','sizeof','return','if','else','for','while','do','switch','case','break','continue','static','const','extern','volatile','unsigned','signed','auto','register','goto','true','false','NULL','nullptr','public','private','protected','virtual','override','new','delete','this','template','typename','namespace','using','include','define','operator','try','catch','throw','noexcept','constexpr','explicit','friend','inline','mutable','const_cast','static_cast','dynamic_cast','reinterpret_cast'],b:['std','cout','cin','endl','vector','string','map','set','shared_ptr','unique_ptr','make_shared','make_unique'],lc:'//',bc:['/*','*/']},
+  java:{k:['class','interface','extends','implements','public','private','protected','static','final','abstract','void','int','long','double','boolean','char','byte','short','return','if','else','for','while','do','switch','case','break','continue','new','this','super','try','catch','throw','throws','import','package','true','false','null','enum','synchronized','volatile','transient','instanceof'],b:['String','System','Integer','Long','Double','Boolean','Object','List','Map','Set','ArrayList','HashMap','Override'],lc:'//',bc:['/*','*/']},
+  html:{k:[],b:[],bc:['<!--','-->'],mu:true},
+  css:{k:[],b:[],bc:['/*','*/'],cm:true},
+  json:{k:['true','false','null'],b:[],lc:null,bc:null},
+  yaml:{k:['true','false','null'],b:[],lc:'#',bc:null},
+  toml:{k:['true','false'],b:[],lc:'#',bc:null},
+  markdown:{k:[],b:[],lc:null,bc:null,md:true},
+  shell:{k:['if','then','else','elif','fi','for','while','do','done','case','esac','function','return','exit','local','export','readonly','shift','trap','source','echo','set','unset','alias','eval','exec','cd','mkdir','rm','cp','mv','ls','cat','grep'],b:[],lc:'#',bc:null},
+  sql:{k:['SELECT','FROM','WHERE','INSERT','UPDATE','DELETE','CREATE','DROP','ALTER','TABLE','INDEX','INTO','VALUES','SET','JOIN','ON','GROUP','BY','ORDER','HAVING','LIMIT','AS','AND','OR','NOT','NULL','IS','IN','EXISTS','UNION','ALL','DISTINCT','COUNT','SUM','AVG','MAX','MIN','BETWEEN','LIKE','ASC','DESC','INNER','LEFT','RIGHT','OUTER','PRIMARY','KEY','FOREIGN','REFERENCES','CASCADE','IF','ELSE','BEGIN','END','COMMIT','ROLLBACK'],b:[],lc:'--',bc:['/*','*/']},
+  xml:{k:[],b:[],bc:['<!--','-->'],mu:true},
+  lua:{k:['function','local','if','then','else','elseif','end','for','while','do','repeat','until','return','break','nil','true','false','and','or','not','in','goto'],b:['print','pairs','ipairs','next','tonumber','tostring','type','assert','error','pcall','xpcall','setmetatable','getmetatable','self','table','string','math','io','os'],lc:'--',bc:['--[[',']]']},
+  ruby:{k:['def','class','module','if','else','elsif','end','do','while','for','return','yield','self','true','false','nil','require','include','extend','attr_accessor','attr_reader','attr_writer','begin','rescue','ensure','raise','alias','undef','case','when','unless','until','break','next','redo','retry','super','defined?','BEGIN','END'],b:['puts','print','gets','to_s','to_i','to_f','to_a','to_h','new','initialize','each','map','select','reject','reduce','find','sort'],lc:'#',bc:['=begin','=end']},
+  php:{k:['function','class','public','private','protected','static','return','if','else','foreach','while','for','switch','case','break','continue','new','this','echo','null','true','false','try','catch','throw','namespace','use','const','extends','implements','abstract','interface','trait','final','clone','instanceof','global','array','die','exit','include','require','include_once','require_once','yield','match','enum','readonly'],b:['strlen','count','isset','empty','explode','implode','json_encode','json_decode','var_dump','print_r','sprintf','file_get_contents','file_put_contents'],lc:'//',bc:['/*','*/'],hc:true},
+  csharp:{k:['class','struct','interface','enum','public','private','protected','internal','static','readonly','const','virtual','override','abstract','sealed','async','await','return','if','else','for','foreach','while','do','switch','case','break','continue','new','this','base','using','namespace','var','int','string','bool','double','float','decimal','long','char','byte','short','void','null','true','false','try','catch','throw','finally','yield','lock','typeof','sizeof','is','as','in','out','ref','params'],b:['System','Console','List','Dictionary','Task','Enumerable','StringBuilder','File'],lc:'//',bc:['/*','*/']},
+};
+
+// ── Tokenizer ──
+function highlightCode(code, lang) {
+  if (!lang) return escapeHtml(code);
+  const def = LANGS[lang];
+  if (!def) return escapeHtml(code);
+
+  let out = '';
+  const lines = code.split('\n');
+
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    if (li > 0) out += '\n';
+    out += tokenizeLine(line, def);
+  }
+  return out;
+}
+
+function tokenizeLine(line, def) {
+  let i = 0;
+  let out = '';
+
+  function emit(cls, txt) { out += `<span class="hljs-${cls}">${escapeHtml(txt)}</span>`; }
+  function emitRaw(txt) { out += txt; }
+
+  while (i < line.length) {
+    const rest = line.slice(i);
+
+    if (def.lc && rest.startsWith(def.lc)) {
+      emit('comment', rest);
+      i = line.length;
+      continue;
+    }
+    if (def.hc && rest.startsWith('#')) {
+      emit('comment', rest);
+      i = line.length;
+      continue;
+    }
+
+    if (def.bc) {
+      const [open, close] = def.bc;
+      if (rest.startsWith(open)) {
+        let j = i + open.length;
+        const end = line.indexOf(close, j);
+        if (end !== -1) {
+          emit('comment', line.slice(i, end + close.length));
+          i = end + close.length;
+        } else {
+          emit('comment', rest);
+          i = line.length;
+        }
+        continue;
+      }
+    }
+
+    if (def.ts && (rest.startsWith("'''") || rest.startsWith('"""'))) {
+      const q = rest.slice(0, 3);
+      let j = i + 3;
+      let str = q;
+      while (j < line.length && !line.slice(j).startsWith(q)) {
+        str += line[j]; j++;
+      }
+      if (j < line.length) { str += line.slice(j, j + 3); j += 3; }
+      emit('string', str);
+      i = j;
+      continue;
+    }
+
+    if (rest.startsWith('//')) {
+      emit('comment', rest);
+      i = line.length;
+      continue;
+    }
+
+    if (rest[0] === '"' || rest[0] === "'" || (def.ts && rest[0] === '`')) {
+      const q = rest[0];
+      let j = i + 1;
+      while (j < line.length) {
+        if (line[j] === '\\') { j += 2; continue; }
+        if (line[j] === q) { j++; break; }
+        j++;
+      }
+      emit('string', line.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    if ((rest[0] >= '0' && rest[0] <= '9') || (rest[0] === '.' && rest[1] && rest[1] >= '0' && rest[1] <= '9')) {
+      let j = i;
+      if (line[j] === '.') j++;
+      while (j < line.length && ((line[j] >= '0' && line[j] <= '9') || line[j] === '.' || line[j] === '_' || line[j] === 'x' || line[j] === 'X' || (line[j] >= 'a' && line[j] <= 'f') || (line[j] >= 'A' && line[j] <= 'F'))) j++;
+      if (def.ts && j < line.length && line[j] === 'n') {
+        let peek = j + 1;
+        while (peek < line.length && ((line[peek] >= '0' && line[peek] <= '9') || line[peek] === '_')) peek++;
+        j = peek;
+      }
+      const numStr = line.slice(i, j);
+      if (/^0[xX][0-9a-fA-F_]+$/.test(numStr) || /^[0-9][0-9_.]*$/.test(numStr) || /^\.[0-9][0-9_]*$/.test(numStr)) {
+        emit('number', numStr);
+        i = j;
+        continue;
+      }
+    }
+
+    if (def.mu && rest[0] === '<') {
+      let j = i + 1;
+      if (j < line.length && (line[j] === '/' || (line[j] >= 'a' && line[j] <= 'z') || (line[j] >= 'A' && line[j] <= 'Z') || line[j] === '!')) {
+        while (j < line.length && line[j] !== '>' && line[j] !== ' ') {
+          if (line[j] === '"' || line[j] === "'") {
+            const q = line[j]; j++;
+            while (j < line.length && (line[j] !== q || line[j-1] === '\\')) j++;
+            if (j < line.length) j++;
+            continue;
+          }
+          j++;
+        }
+        const tagEnd = j < line.length && line[j] === '>' ? j + 1 : j;
+        emit('punctuation', line.slice(i, tagEnd));
+        i = tagEnd;
+        continue;
+      }
+    }
+
+    if (rest[0] === '>' && def.mu) {
+      emit('punctuation', '>');
+      i++;
+      continue;
+    }
+
+    if (rest[0] === '/' && rest[1] === '>' && def.mu) {
+      emit('punctuation', '/>');
+      i += 2;
+      continue;
+    }
+
+    if ((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z') || rest[0] === '_' || rest[0] === '$') {
+      let j = i + 1;
+      while (j < line.length && ((line[j] >= 'a' && line[j] <= 'z') || (line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9') || line[j] === '_' || line[j] === '$' || line[j] === '?' || line[j] === '!')) j++;
+      const word = line.slice(i, j);
+
+      let k = j;
+      while (k < line.length && (line[k] === ' ' || line[k] === '\t')) k++;
+      const followedByParen = k < line.length && line[k] === '(';
+
+      if (def.k && def.k.includes(word)) {
+        emit('keyword', word);
+      } else if (def.b && def.b.includes(word)) {
+        emit('builtin', word);
+      } else if (followedByParen && word[0] === word[0].toLowerCase()) {
+        emit('function', word);
+      } else if (word[0] >= 'A' && word[0] <= 'Z') {
+        emit('type', word);
+      } else {
+        emitRaw(escapeHtml(word));
+      }
+      i = j;
+      continue;
+    }
+
+    if (def.md && rest[0] === '#') {
+      let j = i;
+      while (j < line.length && line[j] === '#') j++;
+      emit('keyword', line.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (def.md && (rest.startsWith('* ') || rest.startsWith('- ') || rest.startsWith('+ ') || rest.startsWith('> '))) {
+      emit('keyword', rest.slice(0, 1));
+      i += 1;
+      continue;
+    }
+    if (def.md && (rest.startsWith('**') || rest.startsWith('__'))) {
+      emit('keyword', '**');
+      i += 2;
+      continue;
+    }
+    if (def.md && rest.startsWith('`')) {
+      let j = i + 1;
+      while (j < line.length && line[j] !== '`') j++;
+      if (j < line.length) j++;
+      emit('string', line.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (def.md && rest.startsWith('[')) {
+      let j = i + 1;
+      let depth = 1;
+      let endBracket = -1, endParen = -1;
+      while (j < line.length) {
+        if (line[j] === '[') depth++;
+        else if (line[j] === ']') { depth--; if (depth === 0) { endBracket = j; break; } }
+        j++;
+      }
+      if (endBracket >= 0 && endBracket + 1 < line.length && line[endBracket + 1] === '(') {
+        let p = endBracket + 2;
+        while (p < line.length && line[p] !== ')') p++;
+        endParen = p < line.length ? p : -1;
+      }
+      if (endParen >= 0) {
+        emit('comment', line.slice(i, endParen + 1));
+        i = endParen + 1;
+        continue;
+      }
+    }
+
+    if (def.cm && rest[0] === '{') {
+      emit('punctuation', '{');
+      i++;
+      continue;
+    }
+    if (def.cm && rest[0] === '}') {
+      emit('punctuation', '}');
+      i++;
+      continue;
+    }
+
+    emitRaw(escapeHtml(line[i]));
+    i++;
+  }
+
+  return out;
+}
 
 function formatSize(bytes) {
   if (bytes === 0) return '—';
@@ -820,6 +1284,14 @@ function renderEntry(entry, filter, idx) {
     selectEntry(div);
   });
 
+  if (!entry.is_dir && isTextFile(entry.name)) {
+    div.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const fp = entry._path || entry.name;
+      openFile(entry.name, fp);
+    });
+  }
+
   li.appendChild(div);
 
   if (hasVisibleChildren) {
@@ -867,13 +1339,15 @@ function filterEntries(entries, filter) {
 }
 
 async function loadChildren(entry) {
-  const base = currentPath === '.' ? '' : currentPath.replace(/^\.\//, '');
-  const path = base ? `${base}/${entry.name}` : entry.name;
+  const parentPath = entry._path || entry.name;
+  const path = parentPath;
   try {
     const resp = await fetch(`/api/fs?path=${encodeURIComponent(path)}&depth=1`);
     if (!resp.ok) return;
     const data = await resp.json();
-    entry.children = data.entries || [];
+    const children = data.entries || [];
+    children.forEach(c => c._path = parentPath + '/' + c.name);
+    entry.children = children;
     refreshView();
   } catch (err) {
     entry.children = [];
@@ -939,6 +1413,113 @@ function selectEntry(div) {
   selectedEntry = div;
 }
 
+// ── Code Editor ──
+const appEl = document.querySelector('.app');
+const mainEl = document.querySelector('.main');
+const editorPane = document.querySelector('.editor-pane');
+const editorTextarea = document.getElementById('editorTextarea');
+const editorHighlight = document.getElementById('editorHighlight');
+const editorFilename = document.getElementById('editorFilename');
+const editorLang = document.getElementById('editorLang');
+const editorDot = document.getElementById('editorDot');
+const editorClose = document.getElementById('editorClose');
+const savedMsg = document.getElementById('savedMsg');
+let editorPath = null;
+let editorModified = false;
+let highlightTimer = null;
+
+function highlightEditor() {
+  const lang = detectLang(editorFilename.textContent || '');
+  editorHighlight.innerHTML = highlightCode(editorTextarea.value, lang);
+}
+
+function openFile(name, path) {
+  editorPath = path;
+  editorFilename.textContent = name;
+  const lang = detectLang(name);
+  editorLang.textContent = lang || 'text';
+  editorLang.style.display = lang ? '' : 'none';
+  editorDot.classList.remove('dirty');
+  editorModified = false;
+
+  appEl.classList.add('editor-open');
+  mainEl.classList.add('split');
+  editorTextarea.value = '';
+
+  fetch(`/api/file?path=${encodeURIComponent(path)}`)
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(data => {
+      editorTextarea.value = data.content;
+      highlightEditor();
+      editorTextarea.scrollTop = 0;
+      editorHighlight.parentElement.scrollTop = 0;
+    })
+    .catch(() => {
+      editorTextarea.value = '// Failed to load file';
+      highlightEditor();
+    });
+}
+
+function closeEditor() {
+  if (editorModified && !confirm('You have unsaved changes. Close anyway?')) return;
+  editorPath = null;
+  editorModified = false;
+  editorDot.classList.remove('dirty');
+  editorTextarea.value = '';
+  editorHighlight.innerHTML = '';
+  editorFilename.textContent = '';
+  editorLang.textContent = '';
+  appEl.classList.remove('editor-open');
+  mainEl.classList.remove('split');
+}
+
+function saveFile() {
+  if (!editorPath) return;
+  fetch(`/api/file?path=${encodeURIComponent(editorPath)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: editorTextarea.value }),
+  })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) {
+        editorModified = false;
+        editorDot.classList.remove('dirty');
+        savedMsg.classList.add('show');
+        setTimeout(() => savedMsg.classList.remove('show'), 1500);
+      }
+    })
+    .catch(() => alert('Failed to save file'));
+}
+
+editorTextarea.addEventListener('input', () => {
+  editorModified = true;
+  editorDot.classList.add('dirty');
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(highlightEditor, 100);
+});
+
+editorTextarea.addEventListener('scroll', () => {
+  editorHighlight.parentElement.scrollTop = editorTextarea.scrollTop;
+  editorHighlight.parentElement.scrollLeft = editorTextarea.scrollLeft;
+});
+
+editorTextarea.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const start = editorTextarea.selectionStart;
+    editorTextarea.value = editorTextarea.value.slice(0, start) + '    ' + editorTextarea.value.slice(editorTextarea.selectionEnd);
+    editorTextarea.selectionStart = editorTextarea.selectionEnd = start + 4;
+    editorTextarea.dispatchEvent(new Event('input'));
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    e.preventDefault();
+    saveFile();
+  }
+});
+
+editorClose.addEventListener('click', closeEditor);
+
 async function loadDirectory(path) {
   treeEl.innerHTML = '<div class="loader"><div class="ring"></div>SCANNING...</div>';
 
@@ -951,6 +1532,7 @@ async function loadDirectory(path) {
 
     const data = await resp.json();
     fileTreeData = data.entries || [];
+    fileTreeData.forEach(e => e._path = e.name);
     currentPath = data.path || path;
     currentPathEl.textContent = '/' + (currentPath === '.' ? '' : currentPath);
 
@@ -1016,6 +1598,13 @@ function renderSearchResults(hits, q) {
       selectEntry(div);
     });
 
+    if (!hit.is_dir && isTextFile(hit.name)) {
+      div.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        openFile(hit.name, hit.path);
+      });
+    }
+
     li.appendChild(div);
     ul.appendChild(li);
   });
@@ -1037,6 +1626,10 @@ searchInput.addEventListener('input', () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (editorPath) {
+      closeEditor();
+      return;
+    }
     clearTimeout(searchTimer);
     searchInput.value = '';
     refreshView();
