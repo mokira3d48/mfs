@@ -51,8 +51,8 @@
     background: var(--bg);
     color: var(--text);
     font-family: 'JetBrains Mono', monospace;
-    min-height: 100vh;
-    overflow-x: hidden;
+    height: 100vh;
+    overflow: hidden;
   }
 
   /* ── Animated Grid Background ── */
@@ -90,12 +90,15 @@
   .app {
     position: relative; z-index: 1;
     max-width: 1000px; margin: 0 auto; padding: 20px;
+    display: flex; flex-direction: column;
+    height: 100vh;
   }
   .app.editor-open { max-width: 100%; }
 
   /* ── Main (tree + editor) ── */
   .main {
     display: flex; gap: 0;
+    flex: 1; min-height: 0;
   }
   .main.split .tree-container {
     flex: 0 0 380px; max-width: 380px; min-width: 320px;
@@ -192,6 +195,7 @@
     border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 0 30px rgba(0,240,255,0.04);
+    display: flex; flex-direction: column;
   }
   .tree-header {
     display: flex; align-items: center; gap: 8px;
@@ -201,6 +205,7 @@
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     color: var(--accent);
+    flex-shrink: 0;
   }
   .tree-header .dot {
     width: 8px; height: 8px;
@@ -342,7 +347,7 @@
   .hljs-attr    { color: var(--accent2); }
 
   /* ── Tree items ── */
-  .tree { padding: 8px 0; }
+  .tree { padding: 8px 0; flex: 1; overflow-y: auto; }
   .tree ul { list-style: none; padding-left: 24px; }
   .tree li { position: relative; }
 
@@ -454,6 +459,7 @@
     .main.split { flex-direction: column; }
     .main.split .tree-container {
       flex: 0 0 auto; max-width: 100%; min-width: 0;
+      max-height: 45vh;
       border-radius: 12px 12px 0 0; border-right: 1px solid var(--border); border-bottom: none;
     }
     .main.split .editor-pane {
