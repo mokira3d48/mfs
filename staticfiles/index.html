@@ -38,10 +38,32 @@
       </span>
       <button class="btn-max" id="explorerMax" title="Toggle fullscreen">&#x26F6;</button>
     </div>
-    <div id="tree" class="tree">
-      <div class="loader">
-        <div class="ring"></div>
-        INITIALIZING...
+    <div class="explorer-body">
+      <div id="tree" class="tree">
+        <div class="loader">
+          <div class="ring"></div>
+          INITIALIZING...
+        </div>
+      </div>
+      <div class="file-info" id="fileInfo">
+        <div class="file-info-inner">
+          <div class="fi-scan"></div>
+          <div class="fi-placeholder">
+            <svg class="fi-icon-large" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <span class="fi-label">SELECT A FILE</span>
+            <span class="fi-sublabel">to view details</span>
+          </div>
+          <div class="fi-content" style="display:none">
+            <div class="fi-icon-wrap"></div>
+            <div class="fi-name"></div>
+            <div class="fi-badge"></div>
+            <div class="fi-details">
+              <div class="fi-row"><span class="fi-key">Size</span><span class="fi-val fi-size"></span></div>
+              <div class="fi-row"><span class="fi-key">Path</span><span class="fi-val fi-path"></span></div>
+              <div class="fi-row"><span class="fi-key">Type</span><span class="fi-val fi-type"></span></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

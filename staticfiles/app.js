@@ -64,6 +64,7 @@ let fileTreeData = [];
 let currentPath = '.';
 let selectedEntry = null;
 let aceEditor = null;
+let serverRoot = '';
 
 // ── Theme Toggle ──
 const themeToggle = document.getElementById('themeToggle');
@@ -270,7 +271,7 @@ function renderEntry(entry, filter, idx) {
         toggleChildren(li, div);
       }
     }
-    selectEntry(div);
+    selectEntry(div, entry);
   });
 
   if (!entry.is_dir) {
@@ -395,12 +396,56 @@ function toggleChildren(li, entryDiv) {
   }
 }
 
-function selectEntry(div) {
+function selectEntry(div, entry) {
   if (selectedEntry) {
     selectedEntry.classList.remove('selected');
   }
   div.classList.add('selected');
   selectedEntry = div;
+  updateFileInfo(entry);
+}
+
+// ── File Info Panel ──
+const fileInfoEl = document.getElementById('fileInfo');
+let fileInfoData = null;
+
+function updateFileInfo(entry) {
+  if (!entry) {
+    fileInfoEl.classList.remove('has-data');
+    fileInfoData = null;
+    return;
+  }
+  const same = fileInfoData && fileInfoData._path === entry._path && fileInfoData.name === entry.name;
+  fileInfoData = entry;
+
+  const content = fileInfoEl.querySelector('.fi-content');
+  if (!same) {
+    content.classList.remove('fi-updating');
+    void content.offsetWidth;
+    content.classList.add('fi-updating');
+  }
+
+  const iconWrap = content.querySelector('.fi-icon-wrap');
+  iconWrap.innerHTML = getIcon(entry.name, entry.is_dir);
+  iconWrap.className = 'fi-icon-wrap ' + (entry.is_dir ? 'dir-icon' : 'file-icon');
+
+  content.querySelector('.fi-name').textContent = entry.name;
+
+  const badge = content.querySelector('.fi-badge');
+  if (entry.is_dir) {
+    badge.textContent = 'DIRECTORY';
+    badge.className = 'fi-badge dir-badge';
+  } else {
+    const lang = detectLang(entry.name);
+    badge.textContent = lang ? lang.toUpperCase() : 'FILE';
+    badge.className = 'fi-badge';
+  }
+
+  content.querySelector('.fi-size').textContent = entry.is_dir ? '\u2014' : formatSize(entry.size || 0);
+  content.querySelector('.fi-path').textContent = serverRoot + '/' + (entry._path || entry.name);
+  content.querySelector('.fi-type').textContent = entry.is_dir ? 'Folder' : (entry.name.split('.').pop().toUpperCase() || '\u2014');
+
+  fileInfoEl.classList.add('has-data');
 }
 
 // ── Code Editor (Ace) ──
@@ -631,7 +676,7 @@ function renderSearchResults(hits, q) {
 
     div.addEventListener('click', (e) => {
       e.stopPropagation();
-      selectEntry(div);
+      selectEntry(div, hit);
     });
 
     if (!hit.is_dir) {
@@ -708,4 +753,8 @@ document.getElementById('explorerMax').addEventListener('click', () => toggleMax
 document.getElementById('editorMax').addEventListener('click', () => toggleMax('editor'));
 document.getElementById('rendererMax').addEventListener('click', () => toggleMax('renderer'));
 
-loadDirectory('.');
+fetch('/api/root')
+  .then(r => r.json())
+  .then(data => { serverRoot = data.root; })
+  .catch(() => { serverRoot = ''; })
+  .finally(() => loadDirectory('.'));

@@ -221,6 +221,12 @@ async fn api_fs(data: web::Data<AppState>, query: web::Query<std::collections::H
     }))
 }
 
+async fn api_root(data: web::Data<AppState>) -> HttpResponse {
+    HttpResponse::Ok().json(serde_json::json!({
+        "root": data.root.to_string_lossy(),
+    }))
+}
+
 async fn api_search(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let q = query
         .get("q")
@@ -264,6 +270,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(state.clone())
             .wrap(middleware::Logger::default())
             .route("/api/fs", web::get().to(api_fs))
+            .route("/api/root", web::get().to(api_root))
             .route("/api/search", web::get().to(api_search))
             .route("/api/file", web::get().to(api_file_get))
             .route("/api/file", web::post().to(api_file_save))
