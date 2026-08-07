@@ -683,4 +683,29 @@ window.addEventListener('resize', () => {
   if (aceEditor) aceEditor.resize();
 });
 
+// ── Maximize / fullscreen per panel ──
+const appEl = document.querySelector('.app');
+let maximized = null;
+
+function toggleMax(panel) {
+  if (maximized === panel) {
+    appEl.classList.remove('max-' + panel);
+    document.getElementById(panel + 'Max').classList.remove('active');
+    maximized = null;
+  } else {
+    if (maximized) {
+      appEl.classList.remove('max-' + maximized);
+      document.getElementById(maximized + 'Max').classList.remove('active');
+    }
+    appEl.classList.add('max-' + panel);
+    document.getElementById(panel + 'Max').classList.add('active');
+    maximized = panel;
+  }
+  if (aceEditor) aceEditor.resize();
+}
+
+document.getElementById('explorerMax').addEventListener('click', () => toggleMax('explorer'));
+document.getElementById('editorMax').addEventListener('click', () => toggleMax('editor'));
+document.getElementById('rendererMax').addEventListener('click', () => toggleMax('renderer'));
+
 loadDirectory('.');

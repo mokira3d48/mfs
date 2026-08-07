@@ -474,6 +474,32 @@ mark.hl {
   flex-shrink: 0;
 }
 
+/* ── Maximize button ── */
+.btn-max {
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 0.95rem;
+  padding: 2px 6px; border-radius: 4px;
+  transition: all 0.2s ease;
+  line-height: 1; flex-shrink: 0;
+}
+.btn-max:hover { color: var(--accent); }
+.btn-max.active { color: var(--accent); transform: rotate(180deg); }
+
+/* ── Fullscreen states ── */
+.app.max-explorer .workspace,
+.app.max-explorer .footer { display: none; }
+.app.max-explorer .explorer { flex: 1; }
+
+.app.max-editor .explorer,
+.app.max-editor .renderer-pane,
+.app.max-editor .footer { display: none; }
+.app.max-editor .editor-pane { flex: 1; }
+
+.app.max-renderer .explorer,
+.app.max-renderer .editor-pane,
+.app.max-renderer .footer { display: none; }
+.app.max-renderer .renderer-pane { flex: 1; }
+
 /* ── Responsive ── */
 @media (max-width: 900px) {
   .workspace { flex-direction: column; }
