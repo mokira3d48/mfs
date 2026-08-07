@@ -112,12 +112,11 @@ fn search_dir(root: &Path, dir: &Path, q: &str, hits: &mut Vec<SearchHit>, depth
     }
 }
 
-fn resolve_safe_path(query_path: &str) -> Result<PathBuf, String> {
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let resolved = cwd.join(query_path);
+fn resolve_safe_path(root: &Path, query_path: &str) -> Result<PathBuf, String> {
+    let resolved = root.join(query_path);
     let canonical = resolved.canonicalize().map_err(|_| "Invalid path".to_string())?;
 
-    if !canonical.starts_with(&cwd) {
+    if !canonical.starts_with(root) {
         return Err("Access denied".to_string());
     }
 
@@ -129,9 +128,13 @@ struct FilePayload {
     content: String,
 }
 
-async fn api_file_get(query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+struct AppState {
+    root: PathBuf,
+}
+
+async fn api_file_get(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
-    let path = match resolve_safe_path(path_str) {
+    let path = match resolve_safe_path(&data.root, path_str) {
         Ok(p) => p,
         Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
     };
@@ -149,11 +152,12 @@ async fn api_file_get(query: web::Query<std::collections::HashMap<String, String
 }
 
 async fn api_file_save(
+    data: web::Data<AppState>,
     query: web::Query<std::collections::HashMap<String, String>>,
     body: web::Json<FilePayload>,
 ) -> HttpResponse {
     let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
-    let path = match resolve_safe_path(path_str) {
+    let path = match resolve_safe_path(&data.root, path_str) {
         Ok(p) => p,
         Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
     };
@@ -166,12 +170,37 @@ async fn api_file_save(
     }
 }
 
-async fn api_fs(query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+async fn api_media(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let path = match resolve_safe_path(&data.root, path_str) {
+        Ok(p) => p,
+        Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
+    };
+    if !path.is_file() {
+        return HttpResponse::BadRequest().json(serde_json::json!({"error": "Not a file"}));
+    }
+    let mime = match path.extension().and_then(|e| e.to_str()) {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("svg") => "image/svg+xml",
+        Some("ico") => "image/x-icon",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        _ => "application/octet-stream",
+    };
+    match fs::read(&path) {
+        Ok(data) => HttpResponse::Ok().content_type(mime).body(data),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({"error": e.to_string()})),
+    }
+}
+
+async fn api_fs(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let path_str = query.get("path").map(|s| s.as_str()).unwrap_or(".");
     let depth_str = query.get("depth").map(|s| s.as_str()).unwrap_or("8");
     let max_depth: u32 = depth_str.parse().unwrap_or(8).min(32);
 
-    let path = match resolve_safe_path(path_str) {
+    let path = match resolve_safe_path(&data.root, path_str) {
         Ok(p) => p,
         Err(e) => {
             return HttpResponse::BadRequest().json(serde_json::json!({"error": e}));
@@ -184,8 +213,7 @@ async fn api_fs(query: web::Query<std::collections::HashMap<String, String>>) ->
 
     let mut count: usize = 0;
     let entries = scan_dir(&path, max_depth, &mut count);
-    let cwd = std::env::current_dir().unwrap();
-    let relative = path.strip_prefix(&cwd).unwrap_or(&path);
+    let relative = path.strip_prefix(&data.root).unwrap_or(&path);
 
     HttpResponse::Ok().json(serde_json::json!({
         "path": relative.to_string_lossy(),
@@ -193,7 +221,7 @@ async fn api_fs(query: web::Query<std::collections::HashMap<String, String>>) ->
     }))
 }
 
-async fn api_search(query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+async fn api_search(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let q = query
         .get("q")
         .map(|s| s.as_str())
@@ -203,10 +231,9 @@ async fn api_search(query: web::Query<std::collections::HashMap<String, String>>
         return HttpResponse::Ok().json(serde_json::json!({"hits": []}));
     }
 
-    let cwd = std::env::current_dir().unwrap();
     let mut hits: Vec<SearchHit> = Vec::new();
     let mut visited: usize = 0;
-    search_dir(&cwd, &cwd, &q, &mut hits, 0, &mut visited);
+    search_dir(&data.root, &data.root, &q, &mut hits, 0, &mut visited);
 
     HttpResponse::Ok().json(serde_json::json!({"hits": hits}))
 }
@@ -219,17 +246,28 @@ async fn main() -> std::io::Result<()> {
         .parse()
         .expect("PORT must be a valid number");
 
-    let cwd = std::env::current_dir().unwrap();
-    println!("Serving: {}", cwd.display());
-    println!("Starting server at http://{}:{}", host, port);
+    let root_arg = std::env::args().nth(1).unwrap_or_else(|| ".".into());
+    let root = PathBuf::from(root_arg)
+        .canonicalize()
+        .expect("Invalid root directory");
+    if !root.is_dir() {
+        eprintln!("Not a directory: {}", root.display());
+        std::process::exit(1);
+    }
+    println!("Root: {}", root.display());
+    println!("Server: http://{}:{}", host, port);
 
-    HttpServer::new(|| {
+    let state = web::Data::new(AppState { root });
+
+    HttpServer::new(move || {
         App::new()
+            .app_data(state.clone())
             .wrap(middleware::Logger::default())
             .route("/api/fs", web::get().to(api_fs))
             .route("/api/search", web::get().to(api_search))
             .route("/api/file", web::get().to(api_file_get))
             .route("/api/file", web::post().to(api_file_save))
+            .route("/api/media", web::get().to(api_media))
             .service(Files::new("/", "./staticfiles").index_file("index.html"))
     })
     .bind((host.as_str(), port))?

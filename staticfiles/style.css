@@ -313,6 +313,21 @@
   .editor-status .saved-msg { color: var(--accent3); opacity: 0; transition: opacity 0.2s; }
   .editor-status .saved-msg.show { opacity: 1; }
 
+  /* ── Image Viewer ── */
+  .image-viewer {
+    display: none; flex: 1; align-items: center; justify-content: center;
+    overflow: auto; padding: 16px;
+  }
+  .editor-pane.show-image .editor-placeholder,
+  .editor-pane.show-image .editor-header,
+  .editor-pane.show-image .editor-body,
+  .editor-pane.show-image .editor-status { display: none; }
+  .editor-pane.show-image .image-viewer { display: flex; }
+  .image-viewer img {
+    max-width: 100%; max-height: 100%;
+    object-fit: contain; border-radius: 4px;
+  }
+
   /* ── Syntax Highlight Tokens ── */
   .hljs-comment { color: var(--muted); font-style: italic; }
   .hljs-keyword { color: var(--accent2); font-weight: 700; }

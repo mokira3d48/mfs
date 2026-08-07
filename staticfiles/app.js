@@ -110,6 +110,7 @@ const BINARY_EXTS = new Set([
   'ttf','otf','woff','woff2','eot',
 ]);
 function isTextFile(name) { const e=name.split('.').pop().toLowerCase(); return !BINARY_EXTS.has(e); }
+function isImageFile(name) { const e=name.split('.').pop().toLowerCase(); return /^(png|jpg|jpeg|gif|svg|ico|webp|bmp)$/.test(e); }
 function detectLang(name) { const e=name.split('.').pop().toLowerCase(); return EXT_LANG[e]||null; }
 
 // ── Language Definitions ──
@@ -515,11 +516,12 @@ function renderEntry(entry, filter, idx) {
     selectEntry(div);
   });
 
-  if (!entry.is_dir && isTextFile(entry.name)) {
+  if (!entry.is_dir) {
     div.addEventListener('dblclick', (e) => {
       e.stopPropagation();
       const fp = entry._path || entry.name;
-      openFile(entry.name, fp);
+      if (isImageFile(entry.name)) { openImage(entry.name, fp); return; }
+      if (isTextFile(entry.name)) { openFile(entry.name, fp); return; }
     });
   }
 
@@ -655,6 +657,8 @@ const editorLang = document.getElementById('editorLang');
 const editorDot = document.getElementById('editorDot');
 const editorClose = document.getElementById('editorClose');
 const savedMsg = document.getElementById('savedMsg');
+const imageViewer = document.getElementById('imageViewer');
+const imagePreview = document.getElementById('imagePreview');
 let editorPath = null;
 let editorModified = false;
 let highlightTimer = null;
@@ -691,6 +695,20 @@ function openFile(name, path) {
     });
 }
 
+function openImage(name, path) {
+  editorPath = path;
+  editorFilename.textContent = name;
+  editorLang.textContent = 'IMG';
+  editorLang.style.display = '';
+  editorDot.classList.remove('dirty');
+  editorModified = false;
+
+  appEl.classList.add('editor-open');
+  mainEl.classList.add('split');
+  editorPane.classList.add('show-image');
+  imagePreview.src = '/api/media?path=' + encodeURIComponent(path);
+}
+
 function closeEditor() {
   if (editorModified && !confirm('You have unsaved changes. Close anyway?')) return;
   editorPath = null;
@@ -700,6 +718,8 @@ function closeEditor() {
   editorHighlight.innerHTML = '';
   editorFilename.textContent = '';
   editorLang.textContent = '';
+  imagePreview.src = '';
+  editorPane.classList.remove('show-image');
   appEl.classList.remove('editor-open');
   mainEl.classList.remove('split');
 }
@@ -829,10 +849,11 @@ function renderSearchResults(hits, q) {
       selectEntry(div);
     });
 
-    if (!hit.is_dir && isTextFile(hit.name)) {
+    if (!hit.is_dir) {
       div.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        openFile(hit.name, hit.path);
+        if (isImageFile(hit.name)) { openImage(hit.name, hit.path); return; }
+        if (isTextFile(hit.name)) { openFile(hit.name, hit.path); return; }
       });
     }
 
