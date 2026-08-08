@@ -1,8 +1,28 @@
 use actix_web::{web, App, HttpResponse, HttpServer, middleware};
-use actix_files::Files;
+use mime_guess::from_path;
+use rust_embed::Embed;
 use serde::{Serialize, Deserialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+#[derive(Embed)]
+#[folder = "staticfiles/"]
+struct Asset;
+
+async fn static_assets(path: web::Path<String>) -> HttpResponse {
+    let tail = path.into_inner();
+    let file = if tail.is_empty() || tail == "/" {
+        "index.html".to_string()
+    } else {
+        tail
+    };
+    match Asset::get(&file) {
+        Some(content) => HttpResponse::Ok()
+            .content_type(from_path(&file).first_or_octet_stream().as_ref())
+            .body(content.data.into_owned()),
+        None => HttpResponse::NotFound().body("404 Not Found"),
+    }
+}
 
 #[derive(Serialize)]
 struct FsEntry {
@@ -275,7 +295,7 @@ async fn main() -> std::io::Result<()> {
             .route("/api/file", web::get().to(api_file_get))
             .route("/api/file", web::post().to(api_file_save))
             .route("/api/media", web::get().to(api_media))
-            .service(Files::new("/", "./staticfiles").index_file("index.html"))
+            .route("/{tail:.*}", web::get().to(static_assets))
     })
     .bind((host.as_str(), port))?
     .run()
