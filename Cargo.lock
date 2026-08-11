@@ -770,6 +770,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys",
+]
+
+[[package]]
 name = "impl-more"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -926,6 +936,7 @@ version = "0.1.0"
 dependencies = [
  "actix-web",
  "futures",
+ "if-addrs",
  "mime_guess",
  "rust-embed",
  "serde",

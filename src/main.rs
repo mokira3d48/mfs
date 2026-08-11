@@ -6,6 +6,7 @@ use serde::{Serialize, Deserialize};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Seek, SeekFrom, Write};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -709,6 +710,29 @@ async fn api_search(data: web::Data<AppState>, query: web::Query<std::collection
     HttpResponse::Ok().json(serde_json::json!({"hits": hits}))
 }
 
+fn local_addresses() -> Vec<IpAddr> {
+    let mut addrs: Vec<IpAddr> = if_addrs::get_if_addrs()
+        .map(|ifs| {
+            ifs.into_iter()
+                .filter(|i| !i.is_loopback() && i.ip().is_ipv4())
+                .map(|i| i.ip())
+                .collect()
+        })
+        .unwrap_or_default();
+    if addrs.is_empty() {
+        if let Some(ip) = primary_ip() {
+            addrs.push(ip);
+        }
+    }
+    addrs
+}
+
+fn primary_ip() -> Option<IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    socket.local_addr().ok().map(|a| a.ip())
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".into());
@@ -727,6 +751,9 @@ async fn main() -> std::io::Result<()> {
     }
     println!("Root: {}", root.display());
     println!("Server: http://{}:{}", host, port);
+    for ip in local_addresses() {
+        println!("LAN:   http://{}:{}", ip, port);
+    }
 
     let state = web::Data::new(AppState {
         root,
