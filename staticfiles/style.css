@@ -470,6 +470,25 @@ canvas#particles {
   font-size: 0.68rem; color: var(--muted);
   flex-shrink: 0;
 }
+.entry .download {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px;
+  padding: 0; margin-left: 2px;
+  border: none; border-radius: 4px;
+  background: transparent; color: var(--muted);
+  cursor: pointer; flex-shrink: 0;
+  opacity: 0.4;
+  transition: all 0.2s ease;
+}
+.entry .download svg.icon-svg {
+  width: 14px; height: 14px; display: block;
+}
+.entry:hover .download { opacity: 1; }
+.entry .download:hover {
+  color: var(--accent);
+  background: rgba(0,240,255,0.1);
+}
+.entry .download:active { transform: scale(0.9); }
 .entry .arrow {
   font-size: 0.6rem; color: var(--muted);
   transition: transform 0.3s ease;

@@ -215,6 +215,32 @@ async fn api_media(data: web::Data<AppState>, query: web::Query<std::collections
     }
 }
 
+async fn api_download(
+    data: web::Data<AppState>,
+    query: web::Query<std::collections::HashMap<String, String>>,
+) -> HttpResponse {
+    let path_str = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let path = match resolve_safe_path(&data.root, path_str) {
+        Ok(p) => p,
+        Err(e) => return HttpResponse::BadRequest().json(serde_json::json!({"error": e})),
+    };
+    if !path.is_file() {
+        return HttpResponse::BadRequest().json(serde_json::json!({"error": "Not a file"}));
+    }
+    let filename = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "download".to_string());
+    let mime = from_path(&path).first_or_octet_stream();
+    match fs::read(&path) {
+        Ok(data) => HttpResponse::Ok()
+            .content_type(mime.as_ref())
+            .append_header(("Content-Disposition", format!("attachment; filename=\"{}\"", filename)))
+            .body(data),
+        Err(e) => HttpResponse::InternalServerError().json(serde_json::json!({"error": e.to_string()})),
+    }
+}
+
 async fn api_fs(data: web::Data<AppState>, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let path_str = query.get("path").map(|s| s.as_str()).unwrap_or(".");
     let depth_str = query.get("depth").map(|s| s.as_str()).unwrap_or("8");
@@ -295,6 +321,7 @@ async fn main() -> std::io::Result<()> {
             .route("/api/file", web::get().to(api_file_get))
             .route("/api/file", web::post().to(api_file_save))
             .route("/api/media", web::get().to(api_media))
+            .route("/api/download", web::get().to(api_download))
             .route("/{tail:.*}", web::get().to(static_assets))
     })
     .bind((host.as_str(), port))?

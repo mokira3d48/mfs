@@ -151,6 +151,27 @@ function svgIcon(pathKey) {
   return `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[pathKey]}</svg>`;
 }
 
+function downloadFile(path, name) {
+  const a = document.createElement('a');
+  a.href = '/api/download?path=' + encodeURIComponent(path);
+  a.download = name || '';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function makeDownloadButton(path, name) {
+  const btn = document.createElement('button');
+  btn.className = 'download';
+  btn.title = 'Download ' + name;
+  btn.innerHTML = '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    downloadFile(path, name);
+  });
+  return btn;
+}
+
 function getIcon(name, isDir) {
   if (isDir) return svgIcon('folder');
   const ext = name.split('.').pop().toLowerCase();
@@ -261,6 +282,10 @@ function renderEntry(entry, filter, idx) {
   div.appendChild(icon);
   div.appendChild(nameSpan);
   div.appendChild(sizeSpan);
+
+  if (!entry.is_dir) {
+    div.appendChild(makeDownloadButton(entry._path || entry.name, entry.name));
+  }
 
   div.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -861,6 +886,10 @@ function renderSearchResults(hits, q) {
     div.appendChild(icon);
     div.appendChild(nameSpan);
     div.appendChild(pathSpan);
+
+    if (!hit.is_dir) {
+      div.appendChild(makeDownloadButton(hit.path, hit.name));
+    }
 
     div.addEventListener('click', (e) => {
       e.stopPropagation();
