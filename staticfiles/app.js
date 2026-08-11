@@ -151,25 +151,114 @@ function svgIcon(pathKey) {
   return `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[pathKey]}</svg>`;
 }
 
-function downloadFile(path, name) {
-  const a = document.createElement('a');
-  a.href = '/api/download?path=' + encodeURIComponent(path);
-  a.download = name || '';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+function makeDownloadButton(path, name, isDir) {
+  const el = isDir ? document.createElement('button') : document.createElement('a');
+  el.className = 'download';
+  el.title = 'Download ' + name;
+  if (!isDir) {
+    el.href = '/api/download?path=' + encodeURIComponent(path);
+    el.download = name;
+  }
+  el.innerHTML = '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (isDir) {
+      e.preventDefault();
+      startDirDownload(path, name);
+    }
+  });
+  el.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+  });
+  return el;
 }
 
-function makeDownloadButton(path, name) {
-  const btn = document.createElement('button');
-  btn.className = 'download';
-  btn.title = 'Download ' + name;
-  btn.innerHTML = '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    downloadFile(path, name);
-  });
-  return btn;
+// ── Directory zip + progress overlay ──
+function startDirDownload(path, name) {
+  const overlay = document.getElementById('zipOverlay');
+  const label = document.getElementById('zipLabel');
+  const bar = document.getElementById('zipBar');
+  const pct = document.getElementById('zipPercent');
+  const count = document.getElementById('zipCount');
+  const errorEl = document.getElementById('zipError');
+  const cancelBtn = document.getElementById('zipCancel');
+
+  let jobId = null;
+  let pollTimer = null;
+  let wasCancelled = false;
+
+  function setIndeterminate(on) { bar.classList.toggle('indeterminate', on); }
+  function setProgress(cur, total) {
+    const p = total > 0 ? Math.min(100, Math.round(cur / total * 100)) : 0;
+    bar.style.width = p + '%';
+    pct.textContent = total > 0 ? p + '%' : '';
+    count.textContent = total > 0 ? cur + ' / ' + total + ' files' : '';
+  }
+  function showError(msg) {
+    stopPoll();
+    setIndeterminate(false);
+    label.textContent = 'Archive failed';
+    errorEl.textContent = msg;
+    errorEl.style.display = '';
+    cancelBtn.style.display = 'none';
+  }
+  function stopPoll() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function hide() {
+    overlay.classList.remove('show');
+    stopPoll();
+  }
+  function cancel() {
+    wasCancelled = true;
+    if (jobId) fetch('/api/zip/cancel?job=' + encodeURIComponent(jobId)).catch(() => {});
+    label.textContent = 'Cancelling…';
+    cancelBtn.disabled = true;
+  }
+
+  cancelBtn.onclick = cancel;
+  cancelBtn.disabled = false;
+  cancelBtn.style.display = '';
+  errorEl.style.display = 'none';
+  label.textContent = 'Zipping ' + name + '…';
+  setIndeterminate(true);
+  bar.style.width = '0%';
+  pct.textContent = '';
+  count.textContent = '';
+  overlay.classList.add('show');
+
+  fetch('/api/zip?path=' + encodeURIComponent(path))
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(data => {
+      jobId = data.job;
+      pollTimer = setInterval(() => {
+        fetch('/api/zip/status?job=' + encodeURIComponent(jobId))
+          .then(r => r.json())
+          .then(s => {
+            if (s.status === 'running') {
+              setIndeterminate(false);
+              setProgress(s.current, s.total);
+            } else if (s.status === 'done') {
+              stopPoll();
+              setProgress(s.total, s.total);
+              label.textContent = 'Downloading ' + name + '…';
+              cancelBtn.style.display = 'none';
+              location.href = '/api/zip/download?job=' + encodeURIComponent(jobId);
+              setTimeout(hide, 2500);
+            } else if (s.status === 'error') {
+              if (wasCancelled) { hide(); return; }
+              showError(s.error || 'Archive failed');
+            } else {
+              showError(s.error || 'Archive job lost');
+            }
+          })
+          .catch(() => {});
+      }, 300);
+    })
+    .catch(() => {
+      showError('Failed to start archive');
+      setTimeout(hide, 2000);
+    });
 }
 
 function getIcon(name, isDir) {
@@ -283,9 +372,7 @@ function renderEntry(entry, filter, idx) {
   div.appendChild(nameSpan);
   div.appendChild(sizeSpan);
 
-  if (!entry.is_dir) {
-    div.appendChild(makeDownloadButton(entry._path || entry.name, entry.name));
-  }
+  div.appendChild(makeDownloadButton(entry._path || entry.name, entry.is_dir ? entry.name + '.zip' : entry.name, entry.is_dir));
 
   div.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -887,9 +974,7 @@ function renderSearchResults(hits, q) {
     div.appendChild(nameSpan);
     div.appendChild(pathSpan);
 
-    if (!hit.is_dir) {
-      div.appendChild(makeDownloadButton(hit.path, hit.name));
-    }
+    div.appendChild(makeDownloadButton(hit.path, hit.is_dir ? hit.name + '.zip' : hit.name, hit.is_dir));
 
     div.addEventListener('click', (e) => {
       e.stopPropagation();

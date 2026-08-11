@@ -478,6 +478,7 @@ canvas#particles {
   background: transparent; color: var(--muted);
   cursor: pointer; flex-shrink: 0;
   opacity: 0.4;
+  text-decoration: none;
   transition: all 0.2s ease;
 }
 .entry .download svg.icon-svg {
@@ -683,6 +684,85 @@ canvas#particles {
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Zip progress overlay ── */
+.zip-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(2, 8, 20, 0.72);
+  backdrop-filter: blur(3px);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.zip-overlay.show { opacity: 1; pointer-events: auto; }
+.zip-card {
+  width: 360px; padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-strong), var(--glow);
+}
+.zip-head {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 18px;
+}
+.zip-head .ring {
+  width: 18px; height: 18px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.zip-label {
+  color: var(--text); font-size: 0.8rem;
+  letter-spacing: 0.04em; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.zip-progress-wrap { display: flex; align-items: center; gap: 10px; }
+.zip-bar {
+  flex: 1; height: 6px; border-radius: 3px;
+  background: rgba(0, 240, 255, 0.08);
+  overflow: hidden; position: relative;
+}
+.zip-bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transition: width 0.15s ease;
+}
+.zip-bar-fill.indeterminate {
+  width: 40%;
+  animation: zipIndeterminate 1.2s ease-in-out infinite;
+}
+@keyframes zipIndeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(350%); }
+}
+.zip-percent {
+  color: var(--accent); font-size: 0.7rem;
+  min-width: 40px; text-align: right; flex-shrink: 0;
+}
+.zip-count {
+  display: block; margin-top: 8px;
+  color: var(--muted); font-size: 0.65rem;
+}
+.zip-error {
+  display: none; margin-top: 8px;
+  color: var(--danger); font-size: 0.72rem;
+}
+.zip-actions { margin-top: 18px; text-align: right; }
+.zip-cancel {
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid var(--muted);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer; font-size: 0.72rem;
+  font-family: 'JetBrains Mono', monospace;
+  transition: all 0.2s ease;
+}
+.zip-cancel:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.zip-cancel:disabled { opacity: 0.5; cursor: default; }
 
 .empty {
   text-align: center; padding: 40px; color: var(--muted);
