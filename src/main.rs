@@ -1,5 +1,6 @@
 use actix_web::{web, App, HttpResponse, HttpServer, middleware};
 use futures::stream::unfold;
+use futures::StreamExt;
 use mime_guess::from_path;
 use rust_embed::Embed;
 use serde::{Serialize, Deserialize};
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tempfile::NamedTempFile;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -44,6 +45,7 @@ struct FsEntry {
     name: String,
     is_dir: bool,
     size: u64,
+    modified: Option<u64>,
     children: Option<Vec<FsEntry>>,
 }
 
@@ -75,14 +77,19 @@ fn scan_dir(path: &PathBuf, max_depth: u32, count: &mut usize) -> Option<Vec<FsE
         }
         *count += 1;
 
-        let file_type = entry.file_type().unwrap();
+        let Ok(file_type) = entry.file_type() else { continue; };
         let name = entry.file_name().to_string_lossy().to_string();
         let is_dir = file_type.is_dir();
+        let meta = entry.metadata().ok();
         let size = if is_dir {
             0
         } else {
-            entry.metadata().map(|m| m.len()).unwrap_or(0)
+            meta.as_ref().map(|m| m.len()).unwrap_or(0)
         };
+        let modified = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
 
         let children = if is_dir {
             scan_dir(&entry.path(), max_depth - 1, count)
@@ -94,6 +101,7 @@ fn scan_dir(path: &PathBuf, max_depth: u32, count: &mut usize) -> Option<Vec<FsE
             name,
             is_dir,
             size,
+            modified,
             children,
         });
     }
@@ -710,6 +718,197 @@ async fn api_search(data: web::Data<AppState>, query: web::Query<std::collection
     HttpResponse::Ok().json(serde_json::json!({"hits": hits}))
 }
 
+fn json_err(status: actix_web::http::StatusCode, msg: impl Into<String>) -> HttpResponse {
+    HttpResponse::build(status).json(serde_json::json!({"error": msg.into()}))
+}
+
+/// Découpe un chemin relatif envoyé par le client en composants sûrs
+/// (pas de `..`, pas de `.`, pas de chemin absolu).
+fn sanitize_rel(rel: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for part in rel.split(|c| c == '/' || c == '\\') {
+        if part.is_empty() {
+            continue;
+        }
+        if part == "." || part == ".." || part.contains('\0') {
+            return Err("Chemin invalide".to_string());
+        }
+        out.push(part.to_string());
+    }
+    if out.is_empty() {
+        return Err("Chemin invalide".to_string());
+    }
+    Ok(out)
+}
+
+fn ensure_within(root: &Path, p: &Path) -> Result<PathBuf, String> {
+    let c = p.canonicalize().map_err(|_| "Chemin invalide".to_string())?;
+    if !c.starts_with(root) {
+        return Err("Accès refusé".to_string());
+    }
+    Ok(c)
+}
+
+/// Crée les dossiers `comps` sous `base` un par un, en vérifiant à chaque
+/// niveau que l'on reste sous la racine (protège contre les liens symboliques).
+fn make_dirs(root: &Path, base: &Path, comps: &[String]) -> Result<PathBuf, String> {
+    let mut cur = base.to_path_buf();
+    for c in comps {
+        let next = cur.join(c);
+        match fs::create_dir(&next) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        if !next.is_dir() {
+            return Err(format!("« {} » existe déjà et n'est pas un dossier", c));
+        }
+        cur = ensure_within(root, &next)?;
+    }
+    Ok(cur)
+}
+
+/// Retourne un chemin libre dans `parent` : `nom.ext`, puis `nom (1).ext`, …
+fn unique_path(parent: &Path, name: &str) -> PathBuf {
+    let first = parent.join(name);
+    if first.symlink_metadata().is_err() {
+        return first;
+    }
+    let p = Path::new(name);
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut n = 1u32;
+    loop {
+        let cand = parent.join(format!("{} ({}){}", stem, n, ext));
+        if cand.symlink_metadata().is_err() {
+            return cand;
+        }
+        n += 1;
+    }
+}
+
+/// POST /api/upload?dir=<dossier>&path=<chemin relatif du fichier>&conflict=rename|overwrite
+/// Le corps de la requête est le contenu brut du fichier (reçu en flux).
+async fn api_upload(
+    data: web::Data<AppState>,
+    query: web::Query<HashMap<String, String>>,
+    mut payload: web::Payload,
+) -> HttpResponse {
+    use actix_web::http::StatusCode;
+    let dir = query.get("dir").map(|s| s.as_str()).unwrap_or("");
+    let rel = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let overwrite = match query.get("conflict").map(|s| s.as_str()).unwrap_or("rename") {
+        "rename" => false,
+        "overwrite" => true,
+        _ => return json_err(StatusCode::BAD_REQUEST, "Politique de conflit inconnue"),
+    };
+
+    let base = match resolve_safe_path(&data.root, dir) {
+        Ok(p) if p.is_dir() => p,
+        Ok(_) => return json_err(StatusCode::BAD_REQUEST, "La destination n'est pas un dossier"),
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    let mut comps = match sanitize_rel(rel) {
+        Ok(c) => c,
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    let filename = comps.pop().unwrap();
+    let parent = match make_dirs(&data.root, &base, &comps) {
+        Ok(p) => p,
+        Err(e) => return json_err(StatusCode::CONFLICT, e),
+    };
+    let target = parent.join(&filename);
+    if target.is_dir() {
+        return json_err(StatusCode::CONFLICT, "Un dossier porte déjà ce nom");
+    }
+
+    // Écriture dans un fichier temporaire du même dossier, puis renommage atomique.
+    let tmp = match tempfile::Builder::new()
+        .prefix(".mfs-upload-")
+        .suffix(".part")
+        .tempfile_in(&parent)
+    {
+        Ok(t) => t,
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let mut file = match tmp.as_file().try_clone() {
+        Ok(f) => tokio::fs::File::from_std(f),
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    while let Some(chunk) = payload.next().await {
+        let chunk = match chunk {
+            Ok(c) => c,
+            Err(e) => return json_err(StatusCode::BAD_REQUEST, format!("Envoi interrompu : {}", e)),
+        };
+        if let Err(e) = file.write_all(&chunk).await {
+            return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
+    }
+    if let Err(e) = file.flush().await {
+        return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    drop(file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o644));
+    }
+
+    let final_path = if overwrite {
+        match tmp.persist(&target) {
+            Ok(_) => target.clone(),
+            Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.error.to_string()),
+        }
+    } else {
+        let mut tmp = tmp;
+        loop {
+            let cand = unique_path(&parent, &filename);
+            match tmp.persist_noclobber(&cand) {
+                Ok(_) => break cand,
+                Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => tmp = e.file,
+                Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e.error.to_string()),
+            }
+        }
+    };
+
+    let rel_out = final_path.strip_prefix(&data.root).unwrap_or(&final_path);
+    HttpResponse::Ok().json(serde_json::json!({
+        "ok": true,
+        "path": rel_out.to_string_lossy(),
+        "name": final_path.file_name().map(|n| n.to_string_lossy().to_string()),
+        "renamed": final_path != target,
+    }))
+}
+
+/// POST /api/mkdir?dir=<dossier>&path=<chemin relatif>[&exclusive=1]
+async fn api_mkdir(data: web::Data<AppState>, query: web::Query<HashMap<String, String>>) -> HttpResponse {
+    use actix_web::http::StatusCode;
+    let dir = query.get("dir").map(|s| s.as_str()).unwrap_or("");
+    let rel = query.get("path").map(|s| s.as_str()).unwrap_or("");
+    let exclusive = query.get("exclusive").map(|s| s == "1").unwrap_or(false);
+
+    let base = match resolve_safe_path(&data.root, dir) {
+        Ok(p) if p.is_dir() => p,
+        Ok(_) => return json_err(StatusCode::BAD_REQUEST, "La destination n'est pas un dossier"),
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    let comps = match sanitize_rel(rel) {
+        Ok(c) => c,
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    if exclusive && comps.iter().fold(base.clone(), |p, c| p.join(c)).symlink_metadata().is_ok() {
+        return json_err(StatusCode::CONFLICT, "Un élément porte déjà ce nom");
+    }
+    match make_dirs(&data.root, &base, &comps) {
+        Ok(p) => {
+            let rel_out = p.strip_prefix(&data.root).unwrap_or(&p);
+            HttpResponse::Ok().json(serde_json::json!({"ok": true, "path": rel_out.to_string_lossy()}))
+        }
+        Err(e) => json_err(StatusCode::CONFLICT, e),
+    }
+}
+
 fn local_addresses() -> Vec<IpAddr> {
     let mut addrs: Vec<IpAddr> = if_addrs::get_if_addrs()
         .map(|ifs| {
@@ -775,10 +974,11 @@ async fn main() -> std::io::Result<()> {
             .route("/api/zip/status", web::get().to(api_zip_status))
             .route("/api/zip/cancel", web::get().to(api_zip_cancel))
             .route("/api/zip/download", web::get().to(api_zip_download))
+            .route("/api/upload", web::post().to(api_upload))
+            .route("/api/mkdir", web::post().to(api_mkdir))
             .route("/{tail:.*}", web::get().to(static_assets))
     })
     .bind((host.as_str(), port))?
     .run()
     .await
 }
-// this is a rutst cd

@@ -60,13 +60,62 @@
             <svg viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
           </div>
           <h2>Bienvenue sur MFS</h2>
-          <p>Choisissez un fichier dans la liste pour l’ouvrir.<br>Les fichiers texte s’éditent directement, les images s’affichent en aperçu.</p>
+          <p>Choisissez un fichier dans la liste pour l’ouvrir.<br>Glissez-déposez des fichiers ou des dossiers pour les envoyer.</p>
           <ul class="tips">
             <li><kbd>/</kbd> rechercher</li>
             <li><kbd>Ctrl</kbd>+<kbd>S</kbd> enregistrer</li>
             <li><kbd>↑</kbd><kbd>↓</kbd> naviguer</li>
             <li><kbd>Échap</kbd> fermer</li>
           </ul>
+        </div>
+      </section>
+
+      <!-- Explorateur de dossier -->
+      <section class="view view-folder" id="viewFolder" hidden>
+        <div class="viewbar folder-bar">
+          <div class="nav-btns">
+            <button class="icon-btn" id="fBack" title="Précédent (Alt+←)" aria-label="Précédent">
+              <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <button class="icon-btn" id="fForward" title="Suivant (Alt+→)" aria-label="Suivant">
+              <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="icon-btn" id="fUp" title="Dossier parent (Alt+↑)" aria-label="Dossier parent">
+              <svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            </button>
+          </div>
+          <div class="viewbar-title">
+            <span class="viewbar-icon" id="folderIcon"></span>
+            <span class="viewbar-name" id="folderTitle"></span>
+          </div>
+          <div class="viewbar-actions">
+            <button class="btn" id="fNewFolder" title="Nouveau dossier">
+              <svg viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="M9 13h6"/></svg>
+              <span>Nouveau dossier</span>
+            </button>
+            <button class="btn primary" id="fUpload" title="Envoyer des fichiers ou un dossier" aria-haspopup="menu">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+              <span>Envoyer</span>
+            </button>
+            <div class="seg" role="group" aria-label="Affichage">
+              <button class="icon-btn" id="fViewGrid" title="Icônes" aria-label="Affichage en icônes">
+                <svg viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+              </button>
+              <button class="icon-btn" id="fViewList" title="Détails" aria-label="Affichage en liste détaillée">
+                <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              </button>
+            </div>
+            <button class="icon-btn" id="fRefresh" title="Actualiser" aria-label="Actualiser">
+              <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="folder-body" id="folderBody">
+          <div class="folder-items" id="folderItems" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Contenu du dossier"></div>
+        </div>
+        <div class="statusbar">
+          <span id="folderStatus"></span>
+          <span id="folderStatusRight"></span>
         </div>
       </section>
 
@@ -190,7 +239,47 @@
   </div>
 </div>
 
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<!-- ── Boîte de dialogue générique ── -->
+<div id="dialogOverlay" class="modal-overlay">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgText"></p>
+    <input type="text" class="text-input" id="dlgInput" autocomplete="off" spellcheck="false" hidden>
+    <div class="modal-actions" id="dlgActions"></div>
+  </div>
+</div>
+
+<!-- ── Menu contextuel ── -->
+<div class="ctx-menu" id="ctxMenu" role="menu" hidden></div>
+
+<!-- ── Indication de dépôt ── -->
+<div class="drop-hint" id="dropHint" aria-hidden="true"></div>
+
+<!-- ── Sélecteurs de fichiers (envoi) ── -->
+<input type="file" id="pickFiles" multiple hidden>
+<input type="file" id="pickDir" webkitdirectory multiple hidden>
+
+<div class="toasts" id="toasts" aria-live="polite">
+  <!-- Panneau d'envoi -->
+  <div class="upload-panel" id="uploadPanel" role="status" hidden>
+    <div class="up-head">
+      <span class="up-icon"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg></span>
+      <div class="up-titles">
+        <strong id="upTitle"></strong>
+        <span id="upSub"></span>
+      </div>
+      <button class="icon-btn sm" id="upClose" title="Annuler l’envoi" aria-label="Annuler l’envoi">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="zip-progress-wrap">
+      <div class="zip-bar"><div class="zip-bar-fill" id="upBar"></div></div>
+      <span class="zip-percent" id="upPct"></span>
+    </div>
+    <div class="up-meta"><span id="upCurrent"></span><span id="upBytes"></span></div>
+    <ul class="up-errors" id="upErrors"></ul>
+  </div>
+</div>
 
 <script src="/ace/ace.js"></script>
 <script src="app.js"></script>
