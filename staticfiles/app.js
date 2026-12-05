@@ -114,6 +114,8 @@ const FOLDER_UP_SVG = `<svg viewBox="0 0 24 24">${ICON_PATHS.folder}<path d="M12
 const OPEN_SVG = '<svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
 const COPY_SVG = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
 const REFRESH_SVG = '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
+const TRASH_SVG = '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
 const SELECT_ALL_SVG = '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>';
 
 const downloadUrl = (path) => '/api/download?path=' + encodeURIComponent(path);
@@ -454,6 +456,9 @@ treeEl.addEventListener('keydown', async (e) => {
       break;
     case 'Enter': case ' ':
       if (node) { e.preventDefault(); await activate(node); }
+      break;
+    case 'Delete':
+      if (node && !searchMode) { e.preventDefault(); e.stopPropagation(); deleteEntries([node]); }
       break;
   }
 });
@@ -945,7 +950,7 @@ const ctxMenu = $('ctxMenu');
 function showCtx(x, y, items) {
   ctxMenu.innerHTML = items.map((it, k) => (it === '-'
     ? '<div class="ctx-sep" role="separator"></div>'
-    : `<button class="ctx-item" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''}>${it.icon || '<svg viewBox="0 0 24 24"></svg>'}<span>${escapeHtml(it.label)}</span>${it.hint ? `<kbd>${escapeHtml(it.hint)}</kbd>` : ''}</button>`)).join('');
+    : `<button class="ctx-item${it.danger ? ' danger' : ''}" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''}>${it.icon || '<svg viewBox="0 0 24 24"></svg>'}<span>${escapeHtml(it.label)}</span>${it.hint ? `<kbd>${escapeHtml(it.hint)}</kbd>` : ''}</button>`)).join('');
   ctxMenu.onclick = (e) => {
     const b = e.target.closest('.ctx-item');
     if (!b || b.disabled) return;
@@ -1009,6 +1014,10 @@ function entryMenu(e, sel = [e]) {
   });
   if (sel.length === 1 && e.is_dir) items.push('-', ...uploadMenu(e.path));
   if (sel.length === 1) items.push('-', { label: 'Copier le chemin', icon: COPY_SVG, action: () => copyText(fullPath(e.path)) });
+  items.push('-', {
+    label: sel.length > 1 ? `Supprimer (${sel.length})` : 'Supprimer', icon: TRASH_SVG, hint: 'Suppr', danger: true,
+    action: () => deleteEntries(sel),
+  });
   return items;
 }
 
@@ -1150,7 +1159,7 @@ function renderFolder() {
   $('fUp').disabled = !folder.path;
   $('fViewGrid').classList.toggle('active', folder.mode === 'grid');
   $('fViewList').classList.toggle('active', folder.mode === 'list');
-  fItems.className = 'folder-items mode-' + folder.mode;
+  fItems.className = 'folder-items mode-' + folder.mode + (isCoarse() ? ' coarse' : '');
 
   if (!folder.entries.length) {
     fItems.innerHTML = `<div class="folder-empty">
@@ -1167,13 +1176,14 @@ function renderFolder() {
     }
     html += folder.entries.map((e, i) => {
       const attrs = `class="fitem" data-i="${i}" role="option" title="${escapeHtml(e.name)}"`;
+      const check = `<span class="fcheck" title="Sélectionner">${CHECK_SVG}</span>`;
       if (folder.mode === 'list') {
-        return `<div ${attrs}><span class="fcell col-name">${iconHtml(e.name, e.is_dir)}<span class="fname">${escapeHtml(e.name)}</span></span>`
+        return `<div ${attrs}><span class="fcell col-name">${check}${iconHtml(e.name, e.is_dir)}<span class="fname">${escapeHtml(e.name)}</span></span>`
           + `<span class="fcell col-modified">${formatDate(e.modified)}</span>`
           + `<span class="fcell col-type">${escapeHtml(typeLabel(e))}</span>`
           + `<span class="fcell col-size">${e.is_dir ? '' : formatSize(e.size)}</span></div>`;
       }
-      return `<div ${attrs}><div class="fthumb">${thumbHtml(e)}</div><div class="fname">${escapeHtml(e.name)}</div></div>`;
+      return `<div ${attrs}>${check}<div class="fthumb">${thumbHtml(e)}</div><div class="fname">${escapeHtml(e.name)}</div></div>`;
     }).join('');
     fItems.innerHTML = html;
   }
@@ -1188,6 +1198,8 @@ function paintSelection() {
     el.setAttribute('aria-selected', on);
     el.classList.toggle('focused', e.path === folder.focus);
   });
+  fItems.classList.toggle('has-sel', folder.sel.size > 0);
+  $('fDelete').disabled = folder.sel.size === 0;
   const n = folder.entries.length;
   const dirs = folder.entries.filter((e) => e.is_dir).length;
   let s = `${n} élément${n > 1 ? 's' : ''}`;
@@ -1253,6 +1265,7 @@ fItems.addEventListener('click', (ev) => {
     renderFolder();
     return;
   }
+  if (lassoJustEnded) { lassoJustEnded = false; return; }
   const it = ev.target.closest('.fitem');
   const mod = ev.ctrlKey || ev.metaKey || ev.shiftKey;
   if (!it) {
@@ -1260,36 +1273,74 @@ fItems.addEventListener('click', (ev) => {
     return;
   }
   const i = +it.dataset.i;
-  if (isCoarse() && !mod) { selectIndex(i); openItem(folder.entries[i]); return; }
+  // Case à cocher : bascule la sélection sans ouvrir ni désélectionner le reste
+  if (ev.target.closest('.fcheck')) {
+    if (ev.shiftKey) selectIndex(i, { shift: true, ctrl: true });
+    else selectIndex(i, { ctrl: true });
+    fItems.focus({ preventScroll: true });
+    return;
+  }
+  if (isCoarse() && !mod) {
+    // Écran tactile : en mode sélection, un appui ajoute / retire ; sinon il ouvre
+    if (folder.sel.size) selectIndex(i, { ctrl: true });
+    else openItem(folder.entries[i]);
+    return;
+  }
   selectIndex(i, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey });
   fItems.focus({ preventScroll: true });
 });
 fItems.addEventListener('dblclick', (ev) => {
   const it = ev.target.closest('.fitem');
-  if (it && !isCoarse()) openItem(folder.entries[+it.dataset.i]);
+  if (it && !isCoarse() && !ev.target.closest('.fcheck') && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+    openItem(folder.entries[+it.dataset.i]);
+  }
 });
+// Clavier, comme dans un explorateur de fichiers :
+//  flèches = sélectionner · Maj+flèches = étendre · Ctrl+flèches = déplacer le focus
+//  Espace = sélectionner (Ctrl+Espace = basculer) · Ctrl+A = tout · Entrée = ouvrir
 fItems.addEventListener('keydown', (ev) => {
   if (ev.altKey) return;
   const n = folder.entries.length;
   if (!n) return;
   const i = folder.entries.findIndex((e) => e.path === folder.focus);
   const cols = gridCols();
-  const go = (j) => { ev.preventDefault(); selectIndex(Math.max(0, Math.min(n - 1, j)), { shift: ev.shiftKey }); };
+  const ctrl = ev.ctrlKey || ev.metaKey;
+  const go = (j) => {
+    ev.preventDefault();
+    j = Math.max(0, Math.min(n - 1, j));
+    if (ctrl && !ev.shiftKey) focusIndex(j);
+    else selectIndex(j, { shift: ev.shiftKey, ctrl: ctrl && ev.shiftKey });
+  };
   switch (ev.key) {
     case 'ArrowDown': return go(i < 0 ? 0 : i + cols);
     case 'ArrowUp': return go(i < 0 ? 0 : i - cols);
-    case 'ArrowRight': if (cols > 1) go(i + 1); return;
-    case 'ArrowLeft': if (cols > 1) go(i - 1); return;
+    case 'ArrowRight': if (cols > 1) go(i < 0 ? 0 : i + 1); return;
+    case 'ArrowLeft': if (cols > 1) go(i < 0 ? 0 : i - 1); return;
     case 'Home': return go(0);
     case 'End': return go(n - 1);
+    case 'PageDown': case 'PageUp': {
+      const rows = Math.max(1, Math.floor($('folderBody').clientHeight / ((itemEl(0) || {}).offsetHeight || 34)) - 1);
+      return go((i < 0 ? 0 : i) + (ev.key === 'PageDown' ? 1 : -1) * rows * cols);
+    }
+    case ' ':
+      ev.preventDefault();
+      if (i < 0) return;
+      if (ctrl) selectIndex(i, { ctrl: true });
+      else if (!folder.sel.has(folder.focus)) selectIndex(i, { shift: ev.shiftKey });
+      return;
     case 'Enter':
       if (i >= 0) { ev.preventDefault(); openItem(folder.entries[i]); }
       return;
     case 'a': case 'A':
-      if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); selectAll(); }
+      if (ctrl) { ev.preventDefault(); selectAll(); }
       return;
   }
 });
+function focusIndex(j) {
+  folder.focus = folder.entries[j].path;
+  paintSelection();
+  itemEl(j)?.scrollIntoView({ block: 'nearest' });
+}
 function selectAll() {
   folder.sel = new Set(folder.entries.map((e) => e.path));
   paintSelection();
@@ -1319,6 +1370,7 @@ fItems.addEventListener('contextmenu', (ev) => {
 $('folderBody').addEventListener('scroll', hideCtx, { passive: true });
 // Clic dans la zone vide sous la grille : désélectionne
 $('folderBody').addEventListener('click', (ev) => {
+  if (lassoJustEnded) { lassoJustEnded = false; return; }
   if (ev.target === $('folderBody') && folder.sel.size) { folder.sel.clear(); paintSelection(); }
 });
 
@@ -1343,6 +1395,7 @@ $('fRefresh').addEventListener('click', () => refreshViews());
 $('fViewGrid').addEventListener('click', () => setFolderMode('grid'));
 $('fViewList').addEventListener('click', () => setFolderMode('list'));
 $('fNewFolder').addEventListener('click', () => newFolder(folder.path));
+$('fDelete').addEventListener('click', () => deleteEntries(selectedEntries()));
 $('fUpload').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   showCtx(r.left, r.bottom + 6, [
@@ -1389,6 +1442,153 @@ async function newFolder(dir) {
     if (currentView === 'folder' && folder.path === dir) selectPath(joinPath(dir, name));
   } catch (e) {
     toast(e.message || 'Impossible de créer le dossier', 'error', 3500);
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+//  Sélection au lasso (glisser dans une zone vide)
+// ════════════════════════════════════════════════════════════
+const fBody = $('folderBody');
+let lasso = null;
+let lassoJustEnded = false;
+
+fItems.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0 || ev.pointerType === 'touch' || ev.target.closest('.fitem, .fhead')) return;
+  const r = fBody.getBoundingClientRect();
+  if (ev.clientX >= r.left + fBody.clientWidth || ev.clientY >= r.top + fBody.clientHeight) return; // barres de défilement
+  const ctrl = ev.ctrlKey || ev.metaKey;
+  lasso = {
+    x0: ev.clientX - r.left + fBody.scrollLeft, y0: ev.clientY - r.top + fBody.scrollTop,
+    cx: ev.clientX, cy: ev.clientY,
+    base: ctrl || ev.shiftKey ? new Set(folder.sel) : new Set(), toggle: ctrl,
+    active: false, el: null, raf: 0,
+  };
+  hideCtx();
+  fItems.setPointerCapture(ev.pointerId);
+  fItems.focus({ preventScroll: true });
+  ev.preventDefault();
+});
+fItems.addEventListener('pointermove', (ev) => {
+  if (!lasso) return;
+  lasso.cx = ev.clientX; lasso.cy = ev.clientY;
+  if (!lasso.active) {
+    const r = fBody.getBoundingClientRect();
+    const dx = ev.clientX - r.left + fBody.scrollLeft - lasso.x0, dy = ev.clientY - r.top + fBody.scrollTop - lasso.y0;
+    if (Math.hypot(dx, dy) < 5) return;
+    lasso.active = true;
+    lasso.el = document.createElement('div');
+    lasso.el.className = 'lasso';
+    fBody.appendChild(lasso.el);
+    lassoTick();
+  }
+});
+function endLasso() {
+  if (!lasso) return;
+  if (lasso.active) {
+    cancelAnimationFrame(lasso.raf);
+    lasso.el.remove();
+    lassoJustEnded = true;
+    setTimeout(() => { lassoJustEnded = false; }, 0);
+  }
+  lasso = null;
+}
+fItems.addEventListener('pointerup', endLasso);
+fItems.addEventListener('pointercancel', endLasso);
+
+function lassoTick() {
+  if (!lasso || !lasso.active) return;
+  const r = fBody.getBoundingClientRect();
+  // Défilement automatique près des bords
+  const m = 32;
+  if (lasso.cy < r.top + m) fBody.scrollTop -= Math.ceil((r.top + m - lasso.cy) / 3);
+  else if (lasso.cy > r.bottom - m) fBody.scrollTop += Math.ceil((lasso.cy - (r.bottom - m)) / 3);
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const x1 = clamp(lasso.cx - r.left, 0, fBody.clientWidth) + fBody.scrollLeft;
+  const y1 = clamp(lasso.cy - r.top, 0, fBody.clientHeight) + fBody.scrollTop;
+  const L = Math.min(lasso.x0, x1), T = Math.min(lasso.y0, y1);
+  const W = Math.abs(x1 - lasso.x0), H = Math.abs(y1 - lasso.y0);
+  Object.assign(lasso.el.style, { left: L + 'px', top: T + 'px', width: W + 'px', height: H + 'px' });
+
+  const sel = new Set(lasso.base);
+  let last = null;
+  fItems.querySelectorAll('.fitem').forEach((el) => {
+    const hit = el.offsetLeft < L + W && el.offsetLeft + el.offsetWidth > L
+      && el.offsetTop < T + H && el.offsetTop + el.offsetHeight > T;
+    if (!hit) return;
+    const p = folder.entries[+el.dataset.i].path;
+    if (lasso.toggle && lasso.base.has(p)) sel.delete(p); else sel.add(p);
+    last = p;
+  });
+  const changed = sel.size !== folder.sel.size || [...sel].some((p) => !folder.sel.has(p));
+  if (changed) {
+    folder.sel = sel;
+    if (last) { folder.focus = last; if (!folder.anchor || !lasso.base.size) folder.anchor = last; }
+    paintSelection();
+  }
+  lasso.raf = requestAnimationFrame(lassoTick);
+}
+
+// ════════════════════════════════════════════════════════════
+//  Suppression
+// ════════════════════════════════════════════════════════════
+async function deleteEntries(list) {
+  list = (list || []).filter((e) => e && e.path);
+  if (!list.length) return;
+  const dirs = list.filter((e) => e.is_dir).length, files = list.length - dirs;
+  const what = list.length === 1
+    ? `${list[0].is_dir ? 'le dossier' : 'le fichier'} « ${list[0].name} »${list[0].is_dir ? ' et tout son contenu' : ''}`
+    : [dirs && `${dirs} dossier${dirs > 1 ? 's' : ''}`, files && `${files} fichier${files > 1 ? 's' : ''}`].filter(Boolean).join(' et ')
+      + (dirs ? ' (avec tout leur contenu)' : '');
+  const r = await dialog({
+    title: list.length === 1 ? 'Confirmer la suppression' : `Supprimer ${list.length} éléments ?`,
+    text: `Supprimer définitivement ${what} ? Cette action est irréversible.`,
+    buttons: [{ label: 'Annuler', value: 'cancel' }, { label: 'Supprimer', value: 'ok', cls: 'primary danger-fill' }],
+  });
+  if (r.value !== 'ok') return;
+
+  let data;
+  try {
+    const res = await fetch('/api/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths: list.map((e) => e.path) }),
+    });
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
+  } catch (e) {
+    toast(e.message || 'Échec de la suppression', 'error', 3500);
+    return;
+  }
+  const deleted = data.deleted || [], errors = data.errors || [];
+  const gone = (p) => p != null && deleted.some((d) => p === d || p.startsWith(d + '/'));
+  const base = (p) => p.split('/').pop();
+
+  if (deleted.length) toast(deleted.length === 1 ? `« ${base(deleted[0])} » supprimé` : `${deleted.length} éléments supprimés`, 'success');
+  if (errors.length) {
+    toast(errors.length === 1
+      ? `Impossible de supprimer « ${base(errors[0].path)} » : ${errors[0].error}`
+      : `${errors.length} éléments n’ont pas pu être supprimés`, 'error', 5000);
+  }
+  if (!deleted.length) return;
+
+  // Nettoyage de l'état : sélection, historique, fichier ouvert, dossier affiché
+  folder.sel = new Set([...folder.sel].filter((p) => !gone(p)));
+  if (gone(folder.anchor)) folder.anchor = null;
+  if (gone(folder.focus)) folder.focus = null;
+  const curH = folder.history[folder.idx];
+  folder.history = folder.history.filter((p) => !gone(p));
+  folder.idx = gone(curH) ? folder.history.length - 1 : folder.history.indexOf(curH);
+  if (selectedPath && gone(selectedPath)) selectedPath = null;
+
+  const viewerGone = current && current.kind !== 'folder' && gone(current.path);
+  let target = current ? (current.kind === 'folder' ? current.path : dirOf(current.path)) : '';
+  while (target && gone(target)) target = dirOf(target);
+  if (viewerGone && currentView === 'editor') resetEditor();
+
+  await refreshTree({ silent: true });
+  if (viewerGone || currentView === 'folder') {
+    await openFolder(target, { reveal: viewerGone || target !== folder.path });
   }
 }
 
@@ -1768,6 +1968,11 @@ document.addEventListener('keydown', async (e) => {
   }
   if (e.key === 'Escape' && !ctxMenu.hidden) { hideCtx(); return; }
   if (e.key === 'Escape' && dialog.cancel) { dialog.cancel(); return; }
+  if (e.key === 'Delete' && currentView === 'folder' && !typing && folder.sel.size && !treeEl.contains(e.target)) {
+    e.preventDefault();
+    deleteEntries(selectedEntries());
+    return;
+  }
   if (currentView === 'folder' && !typing && !e.ctrlKey && !e.metaKey) {
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); historyGo(-1); return; }
     if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); historyGo(1); return; }

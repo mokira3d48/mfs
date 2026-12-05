@@ -909,6 +909,58 @@ async fn api_mkdir(data: web::Data<AppState>, query: web::Query<HashMap<String, 
     }
 }
 
+#[derive(Deserialize)]
+struct DeletePayload {
+    paths: Vec<String>,
+}
+
+/// Supprime un fichier ou un dossier (récursivement). Un lien symbolique est
+/// supprimé lui-même, jamais sa cible. La racine servie ne peut pas être supprimée.
+fn delete_one(root: &Path, rel: &str) -> Result<(), String> {
+    let mut comps = sanitize_rel(rel)?;
+    let name = comps.pop().unwrap();
+    let parent = ensure_within(root, &comps.iter().fold(root.to_path_buf(), |p, c| p.join(c)))?;
+    let target = parent.join(&name);
+    let meta = fs::symlink_metadata(&target).map_err(|_| "Élément introuvable".to_string())?;
+    let res = if meta.is_dir() {
+        fs::remove_dir_all(&target)
+    } else {
+        fs::remove_file(&target)
+    };
+    res.map_err(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => "Permission refusée".to_string(),
+        _ => e.to_string(),
+    })
+}
+
+/// POST /api/delete  { "paths": ["a.txt", "dossier/b"] }
+async fn api_delete(data: web::Data<AppState>, body: web::Json<DeletePayload>) -> HttpResponse {
+    let paths = body.into_inner().paths;
+    if paths.is_empty() || paths.len() > 100_000 {
+        return json_err(actix_web::http::StatusCode::BAD_REQUEST, "Liste d'éléments invalide");
+    }
+    let root = data.root.clone();
+    let result = web::block(move || {
+        let mut deleted = Vec::new();
+        let mut errors = Vec::new();
+        for p in paths {
+            match delete_one(&root, &p) {
+                Ok(()) => deleted.push(p),
+                Err(e) => errors.push(serde_json::json!({"path": p, "error": e})),
+            }
+        }
+        (deleted, errors)
+    })
+    .await;
+    match result {
+        Ok((deleted, errors)) => HttpResponse::Ok().json(serde_json::json!({
+            "deleted": deleted,
+            "errors": errors,
+        })),
+        Err(_) => json_err(actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, "Suppression interrompue"),
+    }
+}
+
 fn local_addresses() -> Vec<IpAddr> {
     let mut addrs: Vec<IpAddr> = if_addrs::get_if_addrs()
         .map(|ifs| {
@@ -962,6 +1014,8 @@ async fn main() -> std::io::Result<()> {
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
+            // Limite JSON relevée : enregistrement de gros fichiers texte, suppressions en masse
+            .app_data(web::JsonConfig::default().limit(64 * 1024 * 1024))
             .wrap(middleware::Logger::default())
             .route("/api/fs", web::get().to(api_fs))
             .route("/api/root", web::get().to(api_root))
@@ -976,6 +1030,7 @@ async fn main() -> std::io::Result<()> {
             .route("/api/zip/download", web::get().to(api_zip_download))
             .route("/api/upload", web::post().to(api_upload))
             .route("/api/mkdir", web::post().to(api_mkdir))
+            .route("/api/delete", web::post().to(api_delete))
             .route("/{tail:.*}", web::get().to(static_assets))
     })
     .bind((host.as_str(), port))?
